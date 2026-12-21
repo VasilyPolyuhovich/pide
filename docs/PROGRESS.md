@@ -5,7 +5,7 @@ Update this file in the same commit as the work it tracks.
 
 ## Current state
 
-- **Phase:** 0 complete → ready for M0
+- **Phase:** M0 complete → ready for M1
 - **Decisions:** DECISIONS.md rev. 2, decided 2026-12-20 (delegated to Claude by the user)
 - **Next action:** M0 — first commit + push; CI test harness (no Tart, decided 2026-12-21)
 
@@ -14,7 +14,7 @@ Update this file in the same commit as the work it tracks.
 | ID | Milestone | Status | Notes |
 |---|---|---|---|
 | P0 | Research, decisions, self-review | ✅ | rev. 2; 13 corrections (DECISIONS §8) |
-| M0 | Bootstrap + CI test harness | 🟨 | git init + public remote done; Tart deferred (revisit before M6) |
+| M0 | Bootstrap + CI test harness | ✅ | PR #2; harness green on macOS 15.8.3 and 26.7.3. Tart deferred (revisit before M6) |
 | M1 | Walking skeleton: sandbox, masking, integrity | ⬜ | Spikes S1, S2, S7, S10 |
 | M2 | Installer core | ⬜ | |
 | M3 | Toolchain, Pi, packages | ⬜ | Spikes S3, S4, S9 |
@@ -77,3 +77,4 @@ Update this file in the same commit as the work it tracks.
 | 2026-12-20 | Phase 0 rev. 1: research, DECISIONS/PLAN/PROGRESS drafted |
 | 2026-12-20 | rev. 2: user delegated decisions; static review of 8 package tarballs + srt/AFT/permission docs; 13 corrections (memory → pi-remember, credential masking, lockfile for the whole tree, guardrail integrity, hardened AFT, walking skeleton first) |
 | 2026-12-21 | Public repo `VasilyPolyuhovich/pide` created; Tart deferred by the user — real installs only on GitHub macOS runners via a scratch-HOME harness (Task 0.2); manual TUI/agent checklist deferred, revisit before M6 |
+| 2026-12-21 | M0 done: develop/feature-PR git flow, CI harness green on both runners (PR #2) |
