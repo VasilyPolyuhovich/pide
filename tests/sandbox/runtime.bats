@@ -63,3 +63,19 @@ c = socket.socket(socket.AF_UNIX); c.connect(sys.argv[1]); print(c.recv(16).deco
   [[ "$output" != *EPERM* ]]
   [[ "$output" != *EROFS* ]]
 }
+
+@test "S1: a sandboxed process cannot inject input into its terminal (TIOCSTI)" {
+  # If TIOCSTI works, injected characters would be read by the user's shell
+  # after pide exits, outside the sandbox.
+  run /usr/bin/expect "$ROOT/tests/sandbox/tiocsti.exp" "$ROOT/tests/sandbox/run-in-pide.sh" \
+    /usr/bin/python3 -c '
+import fcntl, termios
+try:
+    fcntl.ioctl(0, termios.TIOCSTI, b"X")
+    print("TIOCSTI-ALLOWED")
+except OSError as e:
+    print("TIOCSTI-DENIED", e)
+'
+  echo "$output"
+  [[ "$output" == *TIOCSTI-DENIED* ]]
+}

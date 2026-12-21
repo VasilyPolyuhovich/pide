@@ -1,0 +1,8 @@
+#!/usr/bin/expect -f
+# Under a pty, run a command inside pide's sandbox that tries TIOCSTI on its
+# terminal. Prints the command's output; exit 0 always (the bats test reads it).
+set timeout 30
+set env(TERM) xterm-256color
+log_user 1
+spawn {*}$argv
+expect eof

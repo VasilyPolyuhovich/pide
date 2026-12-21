@@ -1,5 +1,6 @@
 {
   "_comment": "Base sandbox policy (DECISIONS.md 4.1-4.2). Rendered into srt settings by lib/sandbox.sh. Profiles cannot loosen it. $TMPDIR is replaced at render time.",
+  "allowPty": true,
   "filesystem": {
     "denyRead": [
       "~/.ssh",

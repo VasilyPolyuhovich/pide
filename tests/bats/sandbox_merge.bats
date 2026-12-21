@@ -105,7 +105,12 @@ has() { # has <jq-array-path> <value>
 
 @test "output has only srt top-level keys" {
   render_default
-  [ "$(jq -r 'keys | join(",")' "$TMP/out.json")" = "filesystem,network" ]
+  [ "$(jq -r 'keys | join(",")' "$TMP/out.json")" = "allowPty,filesystem,network" ]
+}
+
+@test "pty access is on: Pi's TUI needs raw mode on its terminal" {
+  render_default
+  [ "$(jq -r '.allowPty' "$TMP/out.json")" = "true" ]
 }
 
 @test "a wildcard model host is rejected" {
