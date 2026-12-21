@@ -111,10 +111,13 @@ Rule: **anything that changes the agent's own configuration or instructions for 
 
 ### 4.3 Secrets
 
+Decision 2026-12-21 (user): credential masking (spike S2) is deferred to the end of the plan as an improvement. Until then:
+
 - Stored as Keychain generic passwords `pide.<provider>`; `pide keys` adds, rotates and removes them.
-- `pide` exports the real value only into `srt`'s own environment; `srt` `credentials.envVars` with `mode: "mask"` gives the sandbox a sentinel, and the proxy substitutes the real value only on requests to the model host over a verified upstream TLS connection.
-- `models.json` uses `"apiKey": "$PIDE_RUNPOD_API_KEY"`; Pi sends the sentinel, srt replaces it.
-- Fallback if masking fails spike S2 (it is marked experimental): plain env var + bash spawn-hook scrub (Pi `examples/extensions/bash-spawn-hook.ts`) + exact-host allowlist. That is weaker and documented as such.
+- `pide` reads them at launch (outside the sandbox) and exports `PIDE_<PROVIDER>_API_KEY` into the environment of `srt` and Pi; never into argv or a file.
+- `models.json` uses `"apiKey": "$PIDE_RUNPOD_API_KEY"`.
+- Residual risk, documented: any command inside the sandbox can read the key from its environment. It can only send it to allow-listed hosts (exact model host, package registries). M5 adds a bash spawn hook (Pi `examples/extensions/bash-spawn-hook.ts`) that removes `PIDE_*` from commands the agent runs; that narrows, not closes, the gap.
+- Later improvement (M10): srt `credentials.envVars` with `mode: "mask"` + `network.tlsTerminate` (experimental), so the sandbox sees only a sentinel and the proxy substitutes the real value on requests to the model host.
 
 ---
 
@@ -199,7 +202,7 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 | ID | Question | Pass criterion | Fallback |
 |---|---|---|---|
 | S1 | Interactive Pi TUI under `srt` (TTY, resize, fullscreen) | Usable session, no violations from normal use | `allowPty`; else `tuiMode: regular` |
-| S2 | Credential masking + `tlsTerminate` for Pi → vLLM, including long SSE streams | Streamed answer; sentinel only, visible in `env` | Env var + spawn-hook scrub (§4.3) |
+| S2 | Credential masking + `tlsTerminate` for Pi → vLLM, including long SSE streams. **Deferred to M10** (user, 2026-12-21) | Streamed answer; sentinel only, visible in `env` | Env var + spawn-hook scrub (§4.3), the current design |
 | S3 | AFT with hardened config under `srt`: npm binary, no downloads, diagnostics from pinned pyright / TS LS / TS 7 native | Post-edit diagnostics in a fixture, zero network violations | supi-code-intelligence |
 | S4 | Pi loads packages as local paths from the shared lockfile tree (single `pi-coding-agent` copy, no duplicate-host warnings) | Clean `pi list`, all resources load | Pi-managed `npm:` installs + lockfile snapshot verified by doctor |
 | S5 | permission-system path rules see AFT argument shapes (`edits[]`, multi-file) | Denied path blocked at the inner layer | Outer layer still blocks; document the gap |

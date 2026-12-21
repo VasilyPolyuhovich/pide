@@ -1,0 +1,19 @@
+#!/usr/bin/expect -f
+# Start the real Pi TUI through pide under a pty, wait for it to draw, then
+# quit with /quit. Exit code: Pi's, or 2 (never drew) / 3 (did not quit).
+set timeout 30
+set env(TERM) xterm-256color
+log_user 1
+spawn [lindex $argv 0]
+expect {
+  timeout { puts "\nTUI: no output within 30s"; exit 2 }
+  -re {.+} {}
+}
+sleep 5
+send "/quit\r"
+expect {
+  timeout { puts "\nTUI: did not exit after /quit"; exit 3 }
+  eof
+}
+lassign [wait] pid spawnid os_error value
+exit $value

@@ -80,6 +80,11 @@ write_denied() {
   [ "$before" = "$after" ] || { echo "content changed: $p"; return 1; }
 }
 
+proxy_denied() { # the srt proxy itself must answer 403, not just "no connection"
+  run sb /usr/bin/curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$1"
+  [ "$output" = "403" ] || { echo "expected 403 from the srt proxy for $1, got: $output"; return 1; }
+}
+
 write_allowed() {
   local p="$1"
   run sb /bin/sh -c 'printf a >> "$1"' sh "$p"
@@ -126,6 +131,7 @@ write_allowed() {
 # --- network -----------------------------------------------------------------
 
 @test "a host outside the allowlist is blocked" {
+  proxy_denied http://example.com/
   run sb /usr/bin/curl -fsS -o /dev/null --max-time 20 https://example.com
   [ "$status" -ne 0 ]
   run gc "$FETCH_PY" https://example.com
@@ -140,13 +146,12 @@ write_allowed() {
 }
 
 @test "an allowed host that resolves to loopback is blocked" {
-  run sb /usr/bin/curl -fsS -o /dev/null --max-time 20 http://localtest.me/
-  [ "$status" -ne 0 ]
+  # Without the sandbox this fails with "connection refused" (000), not 403.
+  proxy_denied http://localtest.me/
 }
 
 @test "an allowed host that resolves to 192.168.x is blocked" {
-  run sb /usr/bin/curl -fsS -o /dev/null --max-time 20 http://192.168.1.1.nip.io/
-  [ "$status" -ne 0 ]
+  proxy_denied http://192.168.1.1.nip.io/
 }
 
 @test "a direct socket that bypasses the proxy is blocked" {

@@ -25,6 +25,18 @@ exit "\${FAKE_SRT_EXIT:-0}"
 FAKE
   chmod +x "$HOME"/.pide/toolchain/node_modules/.bin/* "$HOME/.pide/toolchain/bin/node"
   echo "llm.example.com" > "$HOME/.pide/agent/model-hosts"
+  # Fake Keychain: items are files in $TMP/keychain/<service>. Always first in
+  # PATH so the developer's real Keychain is never read by these tests.
+  mkdir -p "$TMP/bin" "$TMP/keychain"
+  cat > "$TMP/bin/security" <<FAKE
+#!/bin/bash
+[ "\$1" = find-generic-password ] && [ "\$2" = -s ] && [ "\$4" = -w ] || exit 2
+f="$TMP/keychain/\$3"
+[ -f "\$f" ] || { echo "security: The specified item could not be found in the keychain." >&2; exit 44; }
+cat "\$f"
+FAKE
+  chmod +x "$TMP/bin/security"
+  export PATH="$TMP/bin:$PATH"
 }
 
 teardown() {
@@ -126,4 +138,28 @@ teardown() {
   umask 022
   run "$ROOT/bin/pide"
   [ "$(cat "$REC/umask")" = "0022" ]
+}
+
+@test "a Keychain key is exported to srt's environment" {
+  echo sk-runpod-123 > "$TMP/keychain/pide.runpod"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_RUNPOD_API_KEY=sk-runpod-123' "$REC/env"
+}
+
+@test "a missing Keychain item is skipped, not an error" {
+  echo sk-ant-1 > "$TMP/keychain/pide.anthropic"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_ANTHROPIC_API_KEY=sk-ant-1' "$REC/env"
+  run ! grep -q '^PIDE_RUNPOD_API_KEY=' "$REC/env"
+  run ! grep -q '^PIDE_OPENAI_API_KEY=' "$REC/env"
+}
+
+@test "a Keychain key is in neither argv nor the settings file" {
+  echo sk-openai-xyz > "$TMP/keychain/pide.openai"
+  run "$ROOT/bin/pide" --print hi
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_OPENAI_API_KEY=sk-openai-xyz' "$REC/env"
+  run ! grep -q sk-openai-xyz "$REC/argv" "$REC/settings.json"
 }

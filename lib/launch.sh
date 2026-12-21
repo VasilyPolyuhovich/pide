@@ -13,6 +13,19 @@ _pide_err() {
   return 1
 }
 
+# Export PIDE_<PROVIDER>_API_KEY for each pide.<provider> Keychain item that
+# exists. Values go only into the environment, never into argv or a file.
+# DECISIONS 4.3: masking these from the sandbox is deferred to M10.
+pide_load_keys() {
+  local provider var value
+  for provider in runpod anthropic openai; do
+    var="PIDE_$(printf '%s' "$provider" | tr '[:lower:]' '[:upper:]')_API_KEY"
+    if value="$(security find-generic-password -s "pide.$provider" -w 2> /dev/null)"; then
+      export "$var=$value"
+    fi
+  done
+}
+
 pide_prepare() {
   local share="$1"
   local pide_home="$HOME/.pide"
@@ -67,4 +80,5 @@ pide_prepare() {
   export AFT_CACHE_DIR="$pide_home/cache/aft"
   export AFT_STORAGE_DIR="$pide_home/state/aft"
   export REMEMBER_GLOBAL_DIR="$pide_home/state/memory"
+  pide_load_keys
 }

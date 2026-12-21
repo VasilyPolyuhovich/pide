@@ -54,3 +54,6 @@ jobs:
 
       - name: Sandbox escape tests
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/escape.bats
+
+      - name: Runtime checks (S1 TUI, S7 unified log, S10 unix socket)
+        run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/runtime.bats
