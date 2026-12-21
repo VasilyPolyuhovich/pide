@@ -14,3 +14,13 @@ deny\(1\) network-outbound$
 deny\(1\) mach-lookup com\.apple\.FSEvents
 deny\(1\) mach-lookup com\.apple\.DiskArbitration\.diskarbitrationd
 deny\(1\) mach-lookup com\.apple\.CoreServices\.coreservicesd
+# Pi probes the legacy ~/.pi directory at start-up; ~ is not readable, Pi
+# uses PI_CODING_AGENT_DIR (~/.pide/agent) instead.
+node\([0-9]+\) deny\(1\) file-read-data /.*/\.pi$
+# AFT (native binary) probes the hostname/proxy service and boot time at
+# start-up; it runs without them.
+aft\([0-9]+\) deny\(1\) mach-lookup com\.apple\.SystemConfiguration\.configd
+aft\([0-9]+\) deny\(1\) sysctl-read kern\.boottime
+# AFT lists ~/.ssh when it starts (ssh config lookup for git); the denial is
+# the policy working, nothing in AFT depends on it.
+aft\([0-9]+\) deny\(1\) file-read-data /.*/\.ssh$
