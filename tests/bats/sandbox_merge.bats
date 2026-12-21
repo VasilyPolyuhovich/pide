@@ -62,7 +62,7 @@ has() { # has <jq-array-path> <value>
 
 @test "read-only pide paths are write-denied" {
   render_default
-  for p in '~/.pide/agent' '~/.pide/toolchain' '~/.config/cortexkit/aft.jsonc'; do
+  for p in '~/.pide/agent' '~/.pide/toolchain' '~/.pide/share' '~/.pide/config' '~/.config/cortexkit/aft.jsonc'; do
     has '.filesystem.denyWrite' "$p" || { echo "missing denyWrite $p"; return 1; }
   done
 }

@@ -37,23 +37,28 @@ jobs:
           tests/ci/run.sh /bin/sh -c 'echo "HOME=$HOME"; echo "PATH=$PATH"'
           tests/ci/run.sh sw_vers
 
-      - name: Install toolchain skeleton (M1)
-        run: tests/ci/run.sh tests/ci/install-skeleton.sh 2>&1 | tee "$RUNNER_TEMP/install.log"
-
-      - name: Check locked versions
+      - name: install.sh (real install into the scratch HOME)
         run: |
-          grep -E '^node v24\.24\.0$' "$RUNNER_TEMP/install.log"
-          grep -E '^pi .*1\.10\.0' "$RUNNER_TEMP/install.log"
-          grep -E '^srt .*0\.0\.84' "$RUNNER_TEMP/install.log"
+          set -o pipefail
+          tests/ci/run.sh ./install.sh --yes --model-host llm.example.com --model-id test-model 2>&1 | tee "$RUNNER_TEMP/install.log"
 
-      - name: srt accepts the rendered default policy
-        run: tests/ci/run.sh tests/ci/srt-smoke.sh
+      - name: Installed versions and packages
+        run: |
+          set -o pipefail
+          tests/ci/run.sh /bin/sh -c '~/.local/bin/pide --version' | tee "$RUNNER_TEMP/versions.log"
+          grep -E '^1\.10\.0$' "$RUNNER_TEMP/versions.log"
+          tests/ci/run.sh /bin/sh -c 'cd ~ && ~/.local/bin/pide list'
 
-      - name: pide runs Pi inside the sandbox
-        run: tests/ci/run.sh bin/pide --version
+      - name: install.sh is idempotent
+        run: tests/ci/run.sh ./install.sh --yes
 
       - name: Sandbox escape tests
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/escape.bats
 
       - name: Runtime checks (S1 TUI, S7 unified log, S10 unix socket)
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/runtime.bats
+
+      - name: Uninstall leaves nothing behind
+        run: |
+          tests/ci/run.sh ./install.sh --uninstall --yes
+          tests/ci/run.sh /bin/sh -c 'test ! -e ~/.pide && test ! -e ~/.local/bin/pide'

@@ -82,3 +82,4 @@ Update this file in the same commit as the work it tracks.
 | 2026-12-21 | M1 Task 1.1 done (PR #3): toolchain lockfiles, pinned mise bootstrap, versions verified in CI. Task 1.2: base sandbox policy + renderer, 14 unit tests |
 | 2026-12-21 | Task 1.2 merged (#4) incl. two security-review fixes (host auto-exec files). Task 1.3: `bin/pide` launcher, 13 unit tests |
 | 2026-12-21 | Task 1.3 merged (#5). Task 1.4: 24 escape tests green on macos-15/26. User decisions: S2 masking deferred to M10; one PR per milestone |
+| 2026-12-21 | Fast track to a testable MVP (user: too slow). `install.sh` (dry-run, uninstall, prompts), full locked toolchain (Python, uv, ruff, rg, fd, LSPs, Pi packages), permission + AFT configs, keys only for configured providers, README quick start |

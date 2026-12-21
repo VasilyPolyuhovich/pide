@@ -13,17 +13,24 @@ _pide_err() {
   return 1
 }
 
-# Export PIDE_<PROVIDER>_API_KEY for each pide.<provider> Keychain item that
-# exists. Values go only into the environment, never into argv or a file.
-# DECISIONS 4.3: masking these from the sandbox is deferred to M10.
+# Export PIDE_<PROVIDER>_API_KEY for each configured provider (one name per
+# line in ~/.pide/agent/providers) whose pide.<provider> Keychain item exists.
+# Only configured providers: keys Pi does not use stay out of the sandbox.
+# Values go only into the environment, never into argv or a file.
+# DECISIONS 4.3: masking them from the sandbox is deferred to M10.
 pide_load_keys() {
-  local provider var value
-  for provider in runpod anthropic openai; do
+  local providers_file="$HOME/.pide/agent/providers" provider var value
+  [ -f "$providers_file" ] || return 0
+  while IFS= read -r provider || [ -n "$provider" ]; do
+    case "$provider" in
+      runpod | anthropic | openai) ;;
+      *) continue ;;
+    esac
     var="PIDE_$(printf '%s' "$provider" | tr '[:lower:]' '[:upper:]')_API_KEY"
     if value="$(security find-generic-password -s "pide.$provider" -w 2> /dev/null)"; then
       export "$var=$value"
     fi
-  done
+  done < "$providers_file"
 }
 
 pide_prepare() {
@@ -80,5 +87,6 @@ pide_prepare() {
   export AFT_CACHE_DIR="$pide_home/cache/aft"
   export AFT_STORAGE_DIR="$pide_home/state/aft"
   export REMEMBER_GLOBAL_DIR="$pide_home/state/memory"
+  export XDG_CONFIG_HOME="$pide_home/config"
   pide_load_keys
 }

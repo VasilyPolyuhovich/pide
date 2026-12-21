@@ -1,0 +1,10 @@
+// Hardened AFT user config for pide (DECISIONS C4). Installed to
+// ~/.pide/config/cortexkit/aft.jsonc; pide sets XDG_CONFIG_HOME=~/.pide/config.
+{
+  // No runtime downloads: language servers come from the locked toolchain.
+  "lsp": { "auto_install": false },
+  // The semantic index would download an ONNX runtime and model.
+  "indexes": { "semantic": false },
+  // Pi's own bash tool stays in charge (permission-system gates it).
+  "disabled_tools": ["bash"]
+}

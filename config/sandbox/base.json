@@ -60,6 +60,8 @@
       "**/.config/lefthook*",
       "~/.pide/agent",
       "~/.pide/toolchain",
+      "~/.pide/share",
+      "~/.pide/config",
       "~/.config/cortexkit/aft.jsonc"
     ]
   },
