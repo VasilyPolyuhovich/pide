@@ -3,6 +3,8 @@
 #
 #   pide [pi arguments...]
 #   pide trust [--yes] [dir] | pide untrust [dir] | pide trust --list
+#   pide keys [list] | pide keys set [provider] | pide keys rm [provider]
+#   pide doctor
 #
 # Renders the srt settings from the base policy and the active profile
 # (PIDE_PROFILE, default "default") plus the model hosts listed in
@@ -40,6 +42,21 @@ case "${1:-}" in
     pide_trust "$@" || status=$?
     exit "$status"
     ;;
+  doctor)
+    # shellcheck source=lib/doctor.sh
+    . "$PIDE_SHARE/lib/doctor.sh"
+    status=0
+    pide_doctor || status=$?
+    exit "$status"
+    ;;
+  keys)
+    # shellcheck source=lib/keys.sh
+    . "$PIDE_SHARE/lib/keys.sh"
+    shift
+    status=0
+    pide_keys "$@" || status=$?
+    exit "$status"
+    ;;
 esac
 
 pide_prepare "$PIDE_SHARE" || exit 1
@@ -47,5 +64,6 @@ pide_prepare "$PIDE_SHARE" || exit 1
 # Not exec: the EXIT trap must remove the settings file after srt ends.
 # srt stays in the foreground so the TUI keeps the terminal.
 status=0
+# shellcheck disable=SC2031  # only lib/doctor.sh's probe subshell sets it; doctor exits above
 "$SRT" --settings "$PIDE_SETTINGS" -- "$PI" "$@" || status=$?
 exit "$status"

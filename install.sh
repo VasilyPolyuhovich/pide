@@ -249,8 +249,9 @@ cat << EOF
     RunPod key:   $key_status in Keychain (item pide.runpod)
 EOF
 if [ "$key_status" = missing ]; then
-  echo "    add it later: security add-generic-password -s pide.runpod -a pide -U -w"
+  echo "    add it later: pide keys set runpod"
 fi
+echo "    check:        pide doctor"
 echo "    next:         cd <project> && pide"
 [ "$DRY" -eq 1 ] && say "Dry run finished: nothing was changed"
 exit 0

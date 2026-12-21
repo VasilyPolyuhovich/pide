@@ -31,10 +31,20 @@ FAKE
   mkdir -p "$TMP/bin" "$TMP/keychain"
   cat > "$TMP/bin/security" <<FAKE
 #!/bin/bash
-[ "\$1" = find-generic-password ] && [ "\$2" = -s ] && [ "\$4" = -w ] || exit 2
+printf '%s\\n' "\$@" > "$REC/security-argv"
 f="$TMP/keychain/\$3"
-[ -f "\$f" ] || { echo "security: The specified item could not be found in the keychain." >&2; exit 44; }
-cat "\$f"
+case "\$1" in
+  find-generic-password)
+    [ "\$2" = -s ] || exit 2
+    [ -f "\$f" ] || { echo "security: The specified item could not be found in the keychain." >&2; exit 44; }
+    [ "\${4:-}" = -w ] && cat "\$f"
+    exit 0 ;;
+  delete-generic-password)
+    [ -f "\$f" ] || exit 44
+    rm "\$f" ;;
+  add-generic-password) echo "stored-by-fake" > "$TMP/keychain/\$3" ;;
+  *) exit 2 ;;
+esac
 FAKE
   chmod +x "$TMP/bin/security"
   export PATH="$TMP/bin:$PATH"
@@ -44,6 +54,7 @@ FAKE
 }
 
 teardown() {
+  cd / || true
   rm -rf "$TMP"
 }
 
@@ -293,4 +304,54 @@ FAKE
   echo '{"x":1}' > "$HOME/.pide/agent/auth.json"
   run "$ROOT/bin/pide"
   [ "$(cat "$HOME/.pide/agent/auth.json")" = '{"x":1}' ]
+}
+
+@test "pide keys list shows configured providers, stored or missing, never values" {
+  echo "sk-secret" > "$TMP/keychain/pide.runpod"
+  run "$ROOT/bin/pide" keys list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runpod  stored"* ]]
+  [[ "$output" == *"anthropic  missing"* ]]
+  [[ "$output" != *"sk-secret"* ]]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "pide keys set needs a terminal and never takes the key as an argument" {
+  run "$ROOT/bin/pide" keys set runpod < /dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"needs a terminal"* ]]
+  [ ! -f "$TMP/keychain/pide.runpod" ]
+}
+
+@test "pide keys set rejects a provider that is not configured" {
+  printf 'runpod\n' > "$HOME/.pide/agent/providers"
+  run "$ROOT/bin/pide" keys set openai
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not configured"* ]]
+}
+
+@test "pide keys rm deletes the item" {
+  echo "sk-secret" > "$TMP/keychain/pide.runpod"
+  run "$ROOT/bin/pide" keys rm runpod
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Removed pide.runpod"* ]]
+  [ ! -f "$TMP/keychain/pide.runpod" ]
+}
+
+@test "pide keys rejects an unknown command" {
+  run "$ROOT/bin/pide" keys frobnicate
+  [ "$status" -eq 2 ]
+}
+
+@test "pide doctor fails and names R4 when srt is missing, without starting Pi" {
+  rm "$HOME/.pide/toolchain/node_modules/.bin/srt"
+  run "$ROOT/bin/pide" doctor
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL  R4"* ]]
+  [[ "$output" == *"FAIL  R1"* ]] # the fake toolchain is incomplete too
+}
+
+@test "pide doctor warns, but does not fail, on a missing key" {
+  run "$ROOT/bin/pide" doctor
+  [[ "$output" == *"WARN  key  pide.runpod missing"* ]]
 }

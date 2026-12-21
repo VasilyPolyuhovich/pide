@@ -49,6 +49,9 @@ jobs:
           grep -E '^1\.10\.0$' "$RUNNER_TEMP/versions.log"
           tests/ci/run.sh /bin/sh -c 'mkdir -p ~/proj && cd ~/proj && ~/.local/bin/pide list'
 
+      - name: pide doctor
+        run: tests/ci/run.sh /bin/sh -c '~/.local/bin/pide doctor'
+
       - name: install.sh is idempotent
         run: tests/ci/run.sh ./install.sh --yes
 
