@@ -44,7 +44,7 @@ Decision 2026-12-21: no Tart for now. Real installs run only on GitHub-hosted ma
 - [ ] `tests/ci/run.sh <cmd>`: runs a step inside that environment; same entry point for every CI install test
 - [ ] Workflow skeleton: `macos-15` + `macos-26`, job runs `tests/ci/run.sh sw_vers`
 - [ ] `docs/TESTING.md`: what CI proves, what it cannot (interactive TUI, Keychain GUI prompts), and the deferred manual checklist
-- **Acceptance:** the skeleton workflow is green on both runners and prints the scratch `HOME`
+- **Acceptance:** ✅ the skeleton workflow is green on both runners and prints the scratch `HOME` (macOS 15.8.3, 26.7.3; PR #2)
 - **Revisit:** before M6, decide whether the deferred manual checklist needs a disposable VM (Tart, ~25–50 GB) or is covered well enough by pty-driven CI tests
 
 ---
