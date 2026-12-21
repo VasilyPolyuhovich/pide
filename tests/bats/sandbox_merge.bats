@@ -62,16 +62,24 @@ has() { # has <jq-array-path> <value>
 
 @test "read-only pide paths are write-denied" {
   render_default
-  for p in '~/.pide/agent' '~/.pide/toolchain' '~/.pide/share' '~/.pide/config' '~/.config/cortexkit/aft.jsonc'; do
+  for p in '~/.pide/toolchain' '~/.pide/share' '~/.pide/config' '~/.config/cortexkit/aft.jsonc'; do
     has '.filesystem.denyWrite' "$p" || { echo "missing denyWrite $p"; return 1; }
   done
+}
+
+@test "the agent dir is not writable, except Pi's trust lock" {
+  # Pi takes trust.json.lock (a directory) even to read trust decisions.
+  render_default
+  run jq -r '.filesystem.allowWrite[] | select(startswith("~/.pide/agent"))' "$TMP/out.json"
+  [ "$output" = "~/.pide/agent/trust.json.lock" ]
 }
 
 @test "write is allowed only for the workspace, TMPDIR and pide state/cache" {
   render_default
   expected="$(printf '%s\n' . "$TMP/tmpdir" \
     '~/.pide/state/sessions' '~/.pide/state/memory' '~/.pide/state/audit' '~/.pide/state/aft' \
-    '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/aft' '~/.pide/worktrees' | LC_ALL=C sort)"
+    '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/aft' '~/.pide/worktrees' \
+    '~/.pide/agent/trust.json.lock' | LC_ALL=C sort)"
   actual="$(jq -r '.filesystem.allowWrite[]' "$TMP/out.json" | LC_ALL=C sort)"
   [ "$actual" = "$expected" ]
 }

@@ -29,7 +29,8 @@
       "~/.pide/cache/npm",
       "~/.pide/cache/uv",
       "~/.pide/cache/aft",
-      "~/.pide/worktrees"
+      "~/.pide/worktrees",
+      "~/.pide/agent/trust.json.lock"
     ],
     "denyWrite": [
       "**/.pi",
@@ -58,7 +59,6 @@
       "**/.lefthook.*",
       "**/.lefthook-local.*",
       "**/.config/lefthook*",
-      "~/.pide/agent",
       "~/.pide/toolchain",
       "~/.pide/share",
       "~/.pide/config",
