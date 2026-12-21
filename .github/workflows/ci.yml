@@ -51,3 +51,6 @@ jobs:
 
       - name: pide runs Pi inside the sandbox
         run: tests/ci/run.sh bin/pide --version
+
+      - name: Sandbox escape tests
+        run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/escape.bats
