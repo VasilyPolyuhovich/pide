@@ -72,6 +72,11 @@ has() { # has <jq-array-path> <value>
   render_default
   run jq -r '.filesystem.allowWrite[] | select(startswith("~/.pide/agent"))' "$TMP/out.json"
   [ "$output" = "~/.pide/agent/trust.json.lock" ]
+  # Defense in depth: policy files are denied explicitly as well, so a later,
+  # broader allowWrite cannot expose them.
+  for p in settings.json models.json model-hosts providers trust.json auth.json extensions 'extensions/**'; do
+    has '.filesystem.denyWrite' "~/.pide/agent/$p" || { echo "missing denyWrite ~/.pide/agent/$p"; return 1; }
+  done
 }
 
 @test "write is allowed only for the workspace, TMPDIR and pide state/cache" {
