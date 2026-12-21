@@ -186,6 +186,10 @@ for bin in node npm npx python3 uv uvx ruff rg fd; do
     ln -sfn "$target" "$TOOLCHAIN/bin/$bin"
   fi
 done
+# The toolchain is read-only in the sandbox; tools that run Python with -I
+# (pyright does) ignore PYTHONPYCACHEPREFIX and try to write bytecode next
+# to the stdlib. Compile it once here instead.
+run sh -c "'$TOOLCHAIN/bin/python3' -m compileall -q -j 0 \"\$('$TOOLCHAIN/bin/python3' -I -c 'import sysconfig; print(sysconfig.get_paths()[\"stdlib\"])')\" > /dev/null || true"
 
 say "Installing Pi, srt and Pi packages from package-lock.json (scripts disabled)"
 run cp "$SHARE/toolchain/package.json" "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/"

@@ -8,3 +8,9 @@ deny\(1\) mach-lookup com\.apple\.SystemConfiguration\.DNSConfiguration
 # resolves names, the request still succeeds (checked by the smoke run).
 deny\(1\) network-outbound /private/var/run/mDNSResponder
 deny\(1\) network-outbound$
+# File watchers (AFT, Node fs.watch) ask FSEvents/DiskArbitration/CoreServices;
+# denied on purpose (they would report file changes outside the sandbox).
+# AFT and Node fall back to polling/kqueue; diagnostics still arrive.
+deny\(1\) mach-lookup com\.apple\.FSEvents
+deny\(1\) mach-lookup com\.apple\.DiskArbitration\.diskarbitrationd
+deny\(1\) mach-lookup com\.apple\.CoreServices\.coreservicesd
