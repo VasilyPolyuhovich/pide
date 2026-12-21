@@ -50,9 +50,12 @@ has() { # has <jq-array-path> <value>
   render_default
   # git hooks (also srt mandatory denies, kept explicit), hooksPath dirs,
   # direnv and commit-time hook runners
+  # (submodules and worktrees included: hooks/config at any depth in .git)
   for p in '**/.git/hooks' '**/.git/hooks/**' '**/.git/config' \
-           '**/.husky' '**/.husky/**' '**/.githooks' '**/.githooks/**' \
-           '**/.envrc' '**/.pre-commit-config.yaml' '**/lefthook.yml' '**/.lefthook.yml'; do
+           '**/.git/**/hooks' '**/.git/**/hooks/**' '**/.git/**/config' '**/.git/**/config.worktree' \
+           '**/.husky' '**/.husky/**' '**/.githooks' '**/.githooks/**' '**/.envrc' \
+           '**/.pre-commit-config.*' '**/lefthook.*' '**/lefthook-local.*' \
+           '**/.lefthook.*' '**/.lefthook-local.*' '**/.config/lefthook*'; do
     has '.filesystem.denyWrite' "$p" || { echo "missing denyWrite $p"; return 1; }
   done
 }
