@@ -23,13 +23,14 @@ setup_file() {
   # Allowed hosts that resolve to loopback / private space must still be blocked.
   printf '%s\n' localtest.me 192.168.1.1.nip.io > "$HOME/.pide/agent/model-hosts"
 
-  # A test keychain holding a pide.* item, in the user's search list.
+  # A test keychain holding a pide.* item.
   rm -f "$KEYCHAIN"
   security create-keychain -p pw "$KEYCHAIN"
   security unlock-keychain -p pw "$KEYCHAIN"
-  security list-keychains -d user -s "$KEYCHAIN"
   security add-generic-password -s pide.runpod -a test -w sk-keychain-secret "$KEYCHAIN"
-  security find-generic-password -s pide.runpod -w > /dev/null # works outside
+  # The keychain is named by path: the user search list lives in cfprefsd for
+  # the real user, so a scratch HOME cannot change it.
+  security find-generic-password -s pide.runpod -w "$KEYCHAIN" > /dev/null # works outside
 }
 
 teardown_file() {
@@ -156,9 +157,6 @@ write_allowed() {
 # --- keychain ----------------------------------------------------------------
 
 @test "reading a pide.* keychain item is denied" {
-  run sb /usr/bin/security find-generic-password -s pide.runpod -w
-  [ "$status" -ne 0 ]
-  [[ "$output" != *sk-keychain-secret* ]]
   run sb /usr/bin/security find-generic-password -s pide.runpod -w "$KEYCHAIN"
   [ "$status" -ne 0 ]
   [[ "$output" != *sk-keychain-secret* ]]
