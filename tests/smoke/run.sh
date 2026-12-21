@@ -78,6 +78,12 @@ run_scenario() {
   cat "$dir/violations.txt"
 
   [ "$status" -eq 0 ] || { echo "FAIL [$name]: pide exited $status"; fail=1; }
+  # Every installed package must have loaded: one tool from each.
+  local offered t
+  offered=" $(head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '[.request.tools[]?.function.name] | join(" ")') "
+  for t in aft_outline todo plan_mode_question memory_write subagent; do
+    [[ "$offered" == *" $t "* ]] || { echo "FAIL [$name]: tool $t not offered (package not loaded)"; fail=1; }
+  done
   grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
   while IFS= read -r line || [ -n "$line" ]; do
     [ -n "$line" ] || continue
