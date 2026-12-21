@@ -214,6 +214,15 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 
 ---
 
+### Findings from CI (2026-12-21)
+
+| Spike | Finding | Decision |
+|---|---|---|
+| S1 | Pi TUI crashed with `setRawMode EPERM` inside srt | `allowPty: true` in the base policy. Risk checked: a sandboxed process cannot `TIOCSTI` into its terminal (runtime test), so it cannot type into the user's shell after `pide` exits. Residual: read/write/ioctl on the user's `/dev/ttys*` |
+| S1 | Pi takes `~/.pide/agent/trust.json.lock` even to read trust decisions | Only that path is writable in the agent dir; every policy file there is write-denied explicitly |
+| S7 | `logger -t pide-audit` from inside the sandbox reaches the unified log | Audit mirror works as designed |
+| S10 | A unix socket served outside the sandbox cannot be reached from inside | AFT runs its own process per session inside the sandbox |
+
 ## 10. Sources
 
 - Pi docs (github.com/earendil-works/pi, `packages/coding-agent/docs`): `packages.md`, `security.md`, `configuration.md`, `settings.md`, `skills.md`, `models-configuration.md`, `containerization.md`, `extensions.md`, `environment-variables.md` (`PI_OFFLINE`, `PI_CODING_AGENT_DIR`), `cli.md`; examples `permission-gate.ts`, `protected-paths.ts`, `plan-mode/`, `subagent/`, `todo.ts`, `bash-spawn-hook.ts`.
