@@ -30,7 +30,8 @@ pide_doctor() {
   got="$("$tc/bin/node" --version 2> /dev/null | sed 's/^v//')"
   if [ -n "$want" ] && [ "$got" = "$want" ]; then _ok R1 "node $got (locked)"; else _fail R1 "node ${got:-missing}, locked $want"; fi
   want="$(_locked_npm @earendil-works/pi-coding-agent)"
-  got="$(PI_CODING_AGENT_DIR="$agent" PI_OFFLINE=1 "$tc/node_modules/.bin/pi" --version 2> /dev/null || true)"
+  # Through the toolchain node: pi's "#!/usr/bin/env node" needs node on PATH.
+  got="$(PI_CODING_AGENT_DIR="$agent" PI_OFFLINE=1 "$tc/bin/node" "$tc/node_modules/.bin/pi" --version 2> /dev/null || true)"
   if [ -n "$want" ] && [ "$got" = "$want" ]; then _ok R1 "pi $got (locked)"; else _fail R1 "pi ${got:-missing}, locked $want"; fi
   for p in pyright typescript-language-server prettier markdownlint-cli2; do
     if [ -x "$tc/node_modules/.bin/$p" ]; then _ok R1 "$p $(_locked_npm "$p")"; else _fail R1 "$p missing"; fi
