@@ -46,6 +46,17 @@ has() { # has <jq-array-path> <value>
   done
 }
 
+@test "paths that run code on the host automatically are write-denied" {
+  render_default
+  # git hooks (also srt mandatory denies, kept explicit), hooksPath dirs,
+  # direnv and commit-time hook runners
+  for p in '**/.git/hooks' '**/.git/hooks/**' '**/.git/config' \
+           '**/.husky' '**/.husky/**' '**/.githooks' '**/.githooks/**' \
+           '**/.envrc' '**/.pre-commit-config.yaml' '**/lefthook.yml' '**/.lefthook.yml'; do
+    has '.filesystem.denyWrite' "$p" || { echo "missing denyWrite $p"; return 1; }
+  done
+}
+
 @test "read-only pide paths are write-denied" {
   render_default
   for p in '~/.pide/agent' '~/.pide/toolchain' '~/.config/cortexkit/aft.jsonc'; do

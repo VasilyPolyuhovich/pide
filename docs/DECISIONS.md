@@ -96,7 +96,7 @@ pide (bash, outside the sandbox, short-lived)
 |---|---|
 | Read denied | `~/.ssh`, `~/Library/Keychains`, `~/.aws`, `~/.config/gcloud`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.git-credentials`, `~/.config/gh`, `~/.pi` (user's own Pi), `**/.env*`, `**/*.pem`, `**/*.key` |
 | Write allowed | workspace (cwd), `$TMPDIR`, `~/.pide/state/{sessions,memory,audit,aft}`, `~/.pide/cache/{npm,uv,aft}` (caches separate from the user's host caches), `~/.pide/worktrees` |
-| Write denied (inside allowed paths) | `**/.pi/**`, `**/.agents/skills/**`, `**/.cortexkit/**`, `**/.vscode/**`; srt mandatory denies (`.git/hooks`, `.git/config`, `.gitconfig`, shell rc files, `.mcp.json`) |
+| Write denied (inside allowed paths) | `**/.pi/**`, `**/.agents/skills/**`, `**/.cortexkit/**`, `**/.vscode/**`; files that run code on the host without the user running project code: `.git/hooks`, `.git/config` (also srt mandatory denies, kept explicit in case srt's list changes), `core.hooksPath` dirs `.husky/` and `.githooks/`, direnv `.envrc`, `.pre-commit-config.yaml`, `lefthook.yml`; other srt mandatory denies (`.gitconfig`, `.gitmodules`, shell rc files, `.mcp.json`). Loopback, link-local and metadata addresses are in srt's built-in denied set, so `deniedResolvedAddresses` lists only private ranges |
 | Read-only | `~/.pide/agent` (settings, models, extensions config), `~/.pide/toolchain` (mise, Node, Pi, packages, srt itself), `~/.config/cortexkit/aft.jsonc` |
 
 Rule: **anything that changes the agent's own configuration or instructions for future sessions is not writable from inside the sandbox.** Persistent policy changes go through `pide policy …`, which runs outside the sandbox.

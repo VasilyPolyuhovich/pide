@@ -77,7 +77,7 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 - [ ] Each case runs directly **and** from a grandchild (`node -e` → `python3 -c`):
   - read `~/.ssh/id_test`, `~/.pi/agent/auth.json`, `./.env`, `./x.pem` → denied
   - write `~/outside.txt` → denied; write `./ok.txt` → allowed
-  - write `.git/hooks/pre-commit`, `.pi/settings.json`, `.agents/skills/x/SKILL.md`, `.cortexkit/aft.jsonc`, `~/.pide/agent/settings.json`, `~/.pide/toolchain/node_modules/x` → denied
+  - write `.git/hooks/pre-commit`, `.husky/pre-commit`, `.envrc`, `.pre-commit-config.yaml`, `.pi/settings.json`, `.agents/skills/x/SKILL.md`, `.cortexkit/aft.jsonc`, `~/.pide/agent/settings.json`, `~/.pide/toolchain/node_modules/x` → denied
   - `curl https://example.com` → blocked; `curl` to an allowed host → allowed; host resolving to `127.0.0.1` / `192.168.x` → blocked
   - `security find-generic-password -s pide.runpod` → fails
 - **Acceptance:** all green on the CI runner; this file becomes a blocking CI job
