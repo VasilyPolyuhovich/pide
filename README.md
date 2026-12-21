@@ -29,6 +29,36 @@ pide                 # Pi TUI inside the sandbox
 pide --print "..."   # one-shot
 ```
 
+`pide` refuses to start in your home directory (or `~/.pide`, `~/Library`,
+`~/.local`, `~/.config`): the agent may write anywhere in the directory it starts in.
+
+### Project trust
+
+Project-local Pi files (`.pi/settings.json`, `.pi/extensions`, packages,
+`.agents/skills`) load only in trusted projects. Trust is decided outside the
+sandbox, so the agent cannot grant it to itself:
+
+```sh
+pide trust              # shows what the project would load, asks, saves
+pide trust --list
+pide untrust [dir]
+pide -a                 # trust for this one run only
+```
+
+## Known limits (MVP)
+
+- **Git remotes:** `git clone`, `git init`, `push` and `pull` do not work inside
+  `pide` (no write to `.git/config`, no network to git hosts). Run them in a
+  normal terminal; `git add/commit/diff/log` work inside.
+- **Settings do not persist:** `/model`, `/settings` and Pi's trust prompt cannot
+  save (the agent config is read-only). Change the default model with
+  `./install.sh --model-id ...`.
+- **Model on a private network** (LAN, Tailscale, `localhost`) is blocked by the
+  sandbox; the model host must have a public address (RunPod proxy works).
+- **Other Python versions:** uv cannot download interpreters inside the
+  sandbox; projects use the toolchain Python 3.13.
+- **API key in the environment:** see below.
+
 ## What you get
 
 - Pi 1.10.0 with: permission system (allow/ask/deny for tools and bash),

@@ -2,6 +2,7 @@
 # pide: start the Pi coding agent inside the srt sandbox.
 #
 #   pide [pi arguments...]
+#   pide trust [--yes] [dir] | pide untrust [dir] | pide trust --list
 #
 # Renders the srt settings from the base policy and the active profile
 # (PIDE_PROFILE, default "default") plus the model hosts listed in
@@ -25,6 +26,22 @@ PIDE_SHARE="$(cd "$(dirname "$self")/.." && pwd)"
 
 PIDE_SETTINGS=""
 trap 'rm -f "$PIDE_SETTINGS"' EXIT
+
+# Trust decisions are made here, outside the sandbox (lib/trust.sh).
+case "${1:-}" in
+  trust | untrust)
+    export PI_CODING_AGENT_DIR="$HOME/.pide/agent"
+    [ -x "$HOME/.pide/toolchain/bin/node" ] || { echo "pide: not installed; run install.sh" >&2; exit 1; }
+    # shellcheck source=lib/trust.sh
+    . "$PIDE_SHARE/lib/trust.sh"
+    # In an || list, so set -e does not cut pide_trust short and the
+    # status it returns (2 = usage) is kept.
+    status=0
+    pide_trust "$@" || status=$?
+    exit "$status"
+    ;;
+esac
+
 pide_prepare "$PIDE_SHARE" || exit 1
 
 # Not exec: the EXIT trap must remove the settings file after srt ends.

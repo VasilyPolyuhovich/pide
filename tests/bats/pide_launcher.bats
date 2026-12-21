@@ -38,6 +38,9 @@ cat "\$f"
 FAKE
   chmod +x "$TMP/bin/security"
   export PATH="$TMP/bin:$PATH"
+  # Launch from a project dir: pide refuses $HOME and its ancestors.
+  mkdir -p "$HOME/proj"
+  cd "$HOME/proj" || return 1
 }
 
 teardown() {
@@ -182,4 +185,95 @@ teardown() {
   run "$ROOT/bin/pide"
   [ "$status" -eq 0 ]
   [ ! -e "$TMP/pwned" ]
+}
+
+@test "refuses to run in the home directory" {
+  cd "$HOME" || return 1
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refusing to run"* ]]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "refuses to run in an ancestor of the home directory" {
+  cd "$TMP" || return 1
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 1 ]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "refuses to run inside ~/.pide, ~/Library, ~/.local and ~/.config" {
+  for d in .pide/state Library/LaunchAgents .local/bin .config/x; do
+    mkdir -p "$HOME/$d"
+    cd "$HOME/$d" || return 1
+    run "$ROOT/bin/pide"
+    [ "$status" -eq 1 ] || { echo "started in $d"; return 1; }
+  done
+  [ ! -f "$REC/argv" ]
+}
+
+@test "package state dirs in the agent dir exist and are private" {
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(stat -f '%Lp' "$HOME/.pide/agent/pi-plan-mode")" = 700 ]
+  [ "$(stat -f '%Lp' "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = 700 ]
+}
+
+@test "npm, uv and subagents are pointed at pide's own config and dirs" {
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  grep -qx "npm_config_userconfig=$HOME/.pide/config/npmrc" "$REC/env"
+  [ -f "$HOME/.pide/config/npmrc" ]
+  grep -qx "UV_PYTHON_DOWNLOADS=never" "$REC/env"
+  grep -qx "PI_SUBAGENTS_WORKTREE_DIR=$HOME/.pide/worktrees" "$REC/env"
+}
+
+# pide trust runs outside the sandbox: srt is never started.
+fake_node() {
+  cat > "$HOME/.pide/toolchain/bin/node" <<FAKE
+#!/bin/bash
+printf '%s\n' "\$@" > "$REC/node-argv"
+FAKE
+  chmod +x "$HOME/.pide/toolchain/bin/node"
+}
+
+@test "pide trust --yes saves trust for the current dir, outside the sandbox" {
+  fake_node
+  mkdir -p .pi && echo '{"packages":["npm:x@1.0.0"]}' > .pi/settings.json
+  run "$ROOT/bin/pide" trust --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *".pi/settings.json"* ]]
+  [[ "$output" == *"npm:x@1.0.0"* ]]
+  [ "$(sed -n 3,5p "$REC/node-argv" | tr '\n' ' ')" = "set $(pwd -P) true " ]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "pide trust without a terminal changes nothing" {
+  fake_node
+  run "$ROOT/bin/pide" trust < /dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Not changed"* ]]
+  [ ! -f "$REC/node-argv" ]
+}
+
+@test "pide untrust saves 'not trusted' for the given dir" {
+  fake_node
+  mkdir -p "$HOME/other"
+  run "$ROOT/bin/pide" untrust "$HOME/other"
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 3,5p "$REC/node-argv" | tr '\n' ' ')" = "set $(cd "$HOME/other" && pwd -P) false " ]
+}
+
+@test "pide trust --list reads trust.json without starting anything" {
+  echo '{"/a": true, "/b": false}' > "$HOME/.pide/agent/trust.json"
+  run "$ROOT/bin/pide" trust --list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"trusted    /a"* ]]
+  [[ "$output" == *"untrusted  /b"* ]]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "pide trust rejects an unknown option" {
+  run "$ROOT/bin/pide" trust --bogus
+  [ "$status" -eq 2 ]
 }

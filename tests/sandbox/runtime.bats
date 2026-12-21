@@ -79,3 +79,38 @@ except OSError as e:
   echo "$output"
   [[ "$output" == *TIOCSTI-DENIED* ]]
 }
+
+# Project trust: decided outside the sandbox with pide trust (DECISIONS 4.1).
+# Observable through `pi list`, which shows project packages only when trusted.
+@test "project packages load only after pide trust; -a trusts for one run" {
+  PIDE="$HOME/.local/bin/pide"
+  pkg="$HOME/.pide/toolchain/node_modules/@juicesharp/rpiv-todo"
+  mkdir -p "$WS/.pi"
+  printf '{"packages":["%s"]}\n' "$pkg" > "$WS/.pi/settings.json"
+  cd "$WS"
+  run "$PIDE" list
+  echo "untrusted: $output"
+  [[ "$output" != *"Project packages"* ]]
+  run "$PIDE" list -a
+  echo "with -a: $output"
+  [[ "$output" == *"Project packages"* ]]
+  run "$PIDE" trust --yes
+  echo "$output"
+  [ "$status" -eq 0 ]
+  run "$PIDE" list
+  echo "trusted: $output"
+  [[ "$output" == *"Project packages"* ]]
+  run "$PIDE" untrust
+  [ "$status" -eq 0 ]
+  run "$PIDE" list
+  [[ "$output" != *"Project packages"* ]]
+}
+
+@test "npm works inside the sandbox when the user has a ~/.npmrc" {
+  echo '//registry.npmjs.org/:_authToken=not-a-real-token' > "$HOME/.npmrc"
+  run sb npm view prettier@3.10.3 version
+  rm -f "$HOME/.npmrc"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"3.10.3"* ]]
+}

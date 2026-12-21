@@ -219,9 +219,36 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 | Spike | Finding | Decision |
 |---|---|---|
 | S1 | Pi TUI crashed with `setRawMode EPERM` inside srt | `allowPty: true` in the base policy. Risk checked: a sandboxed process cannot `TIOCSTI` into its terminal (runtime test), so it cannot type into the user's shell after `pide` exits. Residual: read/write/ioctl on the user's `/dev/ttys*` |
-| S1 | Pi takes `~/.pide/agent/trust.json.lock` even to read trust decisions | Only that path is writable in the agent dir; every policy file there is write-denied explicitly |
+| S1 | Pi takes `~/.pide/agent/trust.json.lock` even to read trust decisions | Only that path (and package state, see write map) is writable in the agent dir; every policy file there is write-denied explicitly |
+| — | Pi resolves trust as: `-a`/`-na` → stored decision (nearest ancestor) → `defaultProjectTrust`; `ProjectTrustStore` is exported | `defaultProjectTrust: never`; `pide trust`/`untrust` write the store with Pi's own class, outside the sandbox; checked locally and in CI with `pi list` |
 | S7 | `logger -t pide-audit` from inside the sandbox reaches the unified log | Audit mirror works as designed |
 | S10 | A unix socket served outside the sandbox cannot be reached from inside | AFT runs its own process per session inside the sandbox |
+
+### Write map (2026-12-21, from package source)
+
+Phase 0 listed what the sandbox denies, not what each component needs. This
+table is the missing half. Every new package gets a row before it is added.
+
+| Component | Writes | Network | pide handling |
+|---|---|---|---|
+| Pi | sessions; `trust.json` + `trust.json.lock`; `settings.json` on `/model`, `/settings`, changelog version | model host (`PI_OFFLINE=1`: nothing else) | sessions → `PI_CODING_AGENT_SESSION_DIR`; lock writable; settings and `trust.json` stay read-only (saves fail quietly; trust via `pide trust`, outside) |
+| pi-permission-system | `<agentDir>/extensions/pi-permission-system/logs/`; `config.local.json` from the settings modal | none | logs dir writable (mode 0700, created by `pide`); `config.local.json` denied |
+| pi-plan-mode | drafts in `<agentDir>/pi-plan-mode/drafts/<id>/` (dir must be 0700, no symlink); settings `<agentDir>/pi-plan-mode.json` | none | drafts dir writable; settings denied |
+| pi-subagents | run state under `os.tmpdir()`; worktrees in `<repo parent>/worktrees` unless `PI_SUBAGENTS_WORKTREE_DIR` | none | `PI_SUBAGENTS_WORKTREE_DIR=~/.pide/worktrees` (writable) |
+| pi-remember | project `.agents/memory`, global `REMEMBER_GLOBAL_DIR` | none | `~/.pide/state/memory` |
+| AFT | `AFT_STORAGE_DIR`, `AFT_CACHE_DIR` | none (hardened config) | `~/.pide/state/aft`, `~/.pide/cache/aft` |
+| npm | cache; reads `~/.npmrc` (read-denied: may hold tokens) | registries | `npm_config_cache`, `npm_config_userconfig=~/.pide/config/npmrc` (empty) |
+| uv | cache; downloads Python from GitHub (blocked) | PyPI | `UV_CACHE_DIR`; `UV_PYTHON_DOWNLOADS=never` |
+| git | `.git/config` on `init`/`clone`/`remote` (srt mandatory deny) | git hosts (not allowed) | remote operations outside `pide` (README) |
+
+Other gaps found in the same review and fixed: the workspace grant `.` covered
+the whole home directory when `pide` started in `~` (LaunchAgents, `~/.local/bin/pide`),
+so `pide` refuses `~`, its ancestors, `~/.pide`, `~/Library`, `~/.local`,
+`~/.config`, and `~/Library/LaunchAgents` and `~/.local/bin` are write-denied.
+Not fixed in the MVP: model hosts on private networks are blocked by
+`deniedResolvedAddresses` (the planned Tailscale exception does not exist yet).
+To catch this class of gap automatically, the plan pulls forward a CI run that
+exercises every package with a mock LLM and fails on any srt violation (Task 4.0).
 
 ## 10. Sources
 
