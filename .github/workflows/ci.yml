@@ -58,6 +58,9 @@ jobs:
       - name: Runtime checks (S1 TUI, S7 unified log, S10 unix socket)
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/runtime.bats
 
+      - name: Feature run with a mock LLM, zero sandbox violations (Task 4.0)
+        run: tests/ci/run.sh tests/smoke/run.sh
+
       - name: Uninstall leaves nothing behind
         run: |
           tests/ci/run.sh ./install.sh --uninstall --yes

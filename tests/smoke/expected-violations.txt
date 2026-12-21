@@ -1,0 +1,4 @@
+# Seatbelt denials that are expected during a normal pide session (extended
+# regex, one per line, each with a reason). Anything else fails the smoke run.
+# (none yet)
+^$
