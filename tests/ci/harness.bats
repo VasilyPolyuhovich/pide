@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2016  # single-quoted $VARS are expanded by the inner shell on purpose
 # Tests for the CI harness. Safe on a developer Mac: nothing is installed,
 # every test uses a throwaway RUNNER_TEMP.
 

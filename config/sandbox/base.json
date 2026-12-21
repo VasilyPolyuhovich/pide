@@ -1,0 +1,62 @@
+{
+  "_comment": "Base sandbox policy (DECISIONS.md 4.1-4.2). Rendered into srt settings by lib/sandbox.sh. Profiles cannot loosen it. $TMPDIR is replaced at render time.",
+  "filesystem": {
+    "denyRead": [
+      "~/.ssh",
+      "~/Library/Keychains",
+      "~/.aws",
+      "~/.config/gcloud",
+      "~/.azure",
+      "~/.kube",
+      "~/.docker",
+      "~/.netrc",
+      "~/.npmrc",
+      "~/.pypirc",
+      "~/.git-credentials",
+      "~/.config/gh",
+      "~/.pi",
+      "**/.env*",
+      "**/*.pem",
+      "**/*.key"
+    ],
+    "allowWrite": [
+      ".",
+      "$TMPDIR",
+      "~/.pide/state/sessions",
+      "~/.pide/state/memory",
+      "~/.pide/state/audit",
+      "~/.pide/state/aft",
+      "~/.pide/cache/npm",
+      "~/.pide/cache/uv",
+      "~/.pide/cache/aft",
+      "~/.pide/worktrees"
+    ],
+    "denyWrite": [
+      "**/.pi",
+      "**/.pi/**",
+      "**/.agents/skills",
+      "**/.agents/skills/**",
+      "**/.cortexkit",
+      "**/.cortexkit/**",
+      "**/.vscode",
+      "**/.vscode/**",
+      "~/.pide/agent",
+      "~/.pide/toolchain",
+      "~/.config/cortexkit/aft.jsonc"
+    ]
+  },
+  "network": {
+    "registries": [
+      "registry.npmjs.org",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ],
+    "deniedResolvedAddresses": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16",
+      "100.64.0.0/10",
+      "fc00::/7"
+    ]
+  }
+}

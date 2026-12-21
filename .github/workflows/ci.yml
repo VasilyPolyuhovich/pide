@@ -29,8 +29,8 @@ jobs:
           git -C "$RUNNER_TEMP/bats" fetch -q --depth 1 https://github.com/bats-core/bats-core.git "$BATS_SHA"
           git -C "$RUNNER_TEMP/bats" checkout -q FETCH_HEAD
 
-      - name: Harness tests
-        run: '"$RUNNER_TEMP/bats/bin/bats" tests/ci/harness.bats'
+      - name: Unit tests
+        run: '"$RUNNER_TEMP/bats/bin/bats" tests/ci/harness.bats tests/bats'
 
       - name: Clean environment smoke
         run: |
@@ -45,3 +45,6 @@ jobs:
           grep -E '^node v24\.24\.0$' "$RUNNER_TEMP/install.log"
           grep -E '^pi .*1\.10\.0' "$RUNNER_TEMP/install.log"
           grep -E '^srt .*0\.0\.84' "$RUNNER_TEMP/install.log"
+
+      - name: srt accepts the rendered default policy
+        run: tests/ci/run.sh tests/ci/srt-smoke.sh

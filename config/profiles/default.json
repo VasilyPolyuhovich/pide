@@ -1,0 +1,4 @@
+{
+  "description": "Default: package registries plus the configured model host(s).",
+  "network": "default"
+}
