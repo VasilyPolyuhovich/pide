@@ -1,4 +1,6 @@
 # Seatbelt denials that are expected during a normal pide session (extended
 # regex, one per line, each with a reason). Anything else fails the smoke run.
-# (none yet)
-^$
+# bash/env probe the iOS-support sysctl at start-up; harmless, no fallback needed.
+deny\(1\) sysctl-read kern\.iossupportversion
+# Node asks the DNS-config service; srt's proxy resolves names, so this is unused.
+deny\(1\) mach-lookup com\.apple\.SystemConfiguration\.DNSConfiguration

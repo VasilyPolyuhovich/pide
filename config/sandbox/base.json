@@ -32,6 +32,9 @@
       "~/.pide/cache/aft",
       "~/.pide/worktrees",
       "~/.pide/agent/trust.json.lock",
+      "~/.pide/agent/settings.json.lock",
+      "~/.pide/agent/auth.json.lock",
+      "~/.pide/state/pi",
       "~/.pide/agent/pi-plan-mode",
       "~/.pide/state/permission-logs"
     ],
@@ -68,6 +71,7 @@
       "~/.pide/agent/providers",
       "~/.pide/agent/trust.json",
       "~/.pide/agent/auth.json",
+      "~/.pide/agent/models-store.json",
       "~/.pide/agent/pi-plan-mode.json",
       "~/.pide/agent/plan-mode.json",
       "~/.pide/agent/extensions",

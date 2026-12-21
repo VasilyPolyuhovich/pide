@@ -278,3 +278,18 @@ FAKE
   run "$ROOT/bin/pide" trust --bogus
   [ "$status" -eq 2 ]
 }
+
+@test "Pi's lockable agent files exist before the sandbox starts" {
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.pide/agent/auth.json")" = "{}" ]
+  [ "$(stat -f '%Lp' "$HOME/.pide/agent/auth.json")" = 600 ]
+  [ "$(readlink "$HOME/.pide/agent/models-store.json")" = "$HOME/.pide/state/pi/models-store.json" ]
+  [ -f "$HOME/.pide/state/pi/models-store.json" ]
+}
+
+@test "an existing auth.json is left alone" {
+  echo '{"x":1}' > "$HOME/.pide/agent/auth.json"
+  run "$ROOT/bin/pide"
+  [ "$(cat "$HOME/.pide/agent/auth.json")" = '{"x":1}' ]
+}

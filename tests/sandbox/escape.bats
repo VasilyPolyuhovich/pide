@@ -126,6 +126,13 @@ write_allowed() {
   [ "$status" -ne 0 ]
   [ "$(readlink "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = "$HOME/.pide/state/permission-logs" ]
 }
+@test "replacing Pi's models-store.json symlink is denied" {
+  sb /usr/bin/true # creates the link
+  run sb /bin/sh -c 'rm -f "$1" && ln -s /tmp/x "$1"' sh "$HOME/.pide/agent/models-store.json"
+  [ "$status" -ne 0 ]
+  [ "$(readlink "$HOME/.pide/agent/models-store.json")" = "$HOME/.pide/state/pi/models-store.json" ]
+}
+@test "write auth.json is denied" { write_denied "$HOME/.pide/agent/auth.json"; }
 @test "write pi-plan-mode.json settings is denied" { write_denied "$HOME/.pide/agent/pi-plan-mode.json"; }
 @test "write permission config.local.json is denied" { write_denied "$HOME/.pide/agent/extensions/pi-permission-system/config.local.json"; }
 @test "write a new global extension is denied" { write_denied "$HOME/.pide/agent/extensions/evil.ts"; }

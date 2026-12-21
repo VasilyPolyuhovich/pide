@@ -100,6 +100,19 @@ pide_prepare() {
     rm -rf "$logs"
     ln -s "$pide_home/state/permission-logs" "$logs"
   fi
+  # Pi locks auth.json, models-store.json and settings.json with
+  # proper-lockfile (a <file>.lock dir next to each), even to read, and needs
+  # the files to exist. auth.json stays a read-only "{}" (keys come from the
+  # environment); models-store.json is Pi's availability cache, so it lives in
+  # ~/.pide/state/pi behind a symlink the agent cannot replace.
+  [ -e "$pide_home/agent/auth.json" ] || { (umask 077 && echo '{}' > "$pide_home/agent/auth.json"); }
+  mkdir -p "$pide_home/state/pi"
+  chmod 700 "$pide_home/state/pi"
+  [ -e "$pide_home/state/pi/models-store.json" ] || { (umask 077 && echo '{}' > "$pide_home/state/pi/models-store.json"); }
+  if [ ! -L "$pide_home/agent/models-store.json" ]; then
+    rm -f "$pide_home/agent/models-store.json"
+    ln -s "$pide_home/state/pi/models-store.json" "$pide_home/agent/models-store.json"
+  fi
   # npm reads ~/.npmrc, which is read-denied (it may hold tokens); give it an
   # empty user config of its own so it does not fail on EPERM.
   [ -f "$pide_home/config/npmrc" ] || { mkdir -p "$pide_home/config" && : > "$pide_home/config/npmrc"; }
