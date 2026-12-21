@@ -4,7 +4,7 @@
 
 **Goal:** `git clone <repo> && cd <repo> && ./install.sh` turns a Mac into a hardened Pi coding workstation started with `pide`.
 
-**Architecture:** A bash 3.2 installer (idempotent, `--dry-run`) installs a locked toolchain (`mise.lock` + `package-lock.json`), renders Pi config into an isolated, read-only agent dir and installs `pide`. `pide` reads keys from Keychain and runs Pi inside `srt` (Seatbelt + allowlist proxy + credential masking). Inside, `pi-permission-system` gates tool calls and our `audit-log` extension records commands.
+**Architecture:** A bash 3.2 installer (idempotent, `--dry-run`) installs a locked toolchain (`mise.lock` + `package-lock.json`), renders Pi config into an isolated, read-only agent dir and installs `pide`. `pide` reads keys from Keychain and runs Pi inside `srt` (Seatbelt + allowlist proxy; credential masking deferred to M10). Inside, `pi-permission-system` gates tool calls and our `audit-log` extension records commands.
 
 **Tech stack:** bash 3.2 + shellcheck + bats-core; mise; Node 24; Python 3.13 via uv; TypeScript + vitest for extensions; GitHub Actions (`macos-15`, `macos-26`, optional `macos-15-intel`); a scratch-HOME harness for macOS CI runners (Tart deferred, see M0).
 
@@ -102,6 +102,15 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 
 ---
 
+### Task 1.8: Plan gaps found by review (PR "M1 gaps")
+- [x] Write map per package (DECISIONS, after §9) from package source
+- [x] `pide trust` / `untrust` / `trust --list` outside the sandbox with Pi's `ProjectTrustStore`; `pide -a` for one run
+- [x] `pide` refuses `~`, its ancestors, `~/.pide`, `~/Library`, `~/.local`, `~/.config`; LaunchAgents and `~/.local/bin` write-denied
+- [x] Writable package state: pi-plan-mode drafts, permission-system logs; `PI_SUBAGENTS_WORKTREE_DIR`, `npm_config_userconfig`, `UV_PYTHON_DOWNLOADS=never`
+- [x] README known limits: git remotes, settings not persisted, private-network model hosts, other Python versions
+
+---
+
 ## M2 — Installer core
 
 ### Task 2.1: Logging and dry-run runner (`lib/log.sh`)
@@ -137,8 +146,8 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 - [ ] Entry per top-level package: name, version, integrity, reviewer, date, notes (seed from DECISIONS §5)
 - [ ] Test: removing an entry or bumping a version without review makes `check-reviews.sh` fail
 
-### Task 3.3: Install steps (`lib/steps/20-brew.sh`, `30-mise.sh`, `40-python.sh`, `50-npm.sh`)
-- [ ] Homebrew missing → print the official installer command and ask; never pipe to shell silently
+### Task 3.3: Install steps (`lib/steps/30-mise.sh`, `40-python.sh`, `50-npm.sh`)
+- [ ] No Homebrew: mise comes from its pinned, checksum-verified release tarball and installs everything else (MVP `install.sh` already does this); split into steps
 - [ ] Each step: `step_check` (no-op when already satisfied) + `step_apply`; bats with shims
 
 ### Task 3.4: Pi config and packages as local paths (S4)
@@ -158,6 +167,12 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 ---
 
 ## M4 — Guardrails (R3, R4; spikes S5, S6)
+
+### Task 4.0: Zero-violation feature run (pulled forward from M8)
+Catches the class of gap behind Task 1.8: a feature that needs a write or a host the sandbox denies.
+- [ ] Minimal mock LLM (Task 8.1) reachable from the sandbox (spike S8)
+- [ ] Scripted session exercises `/plan` (draft saved), a subagent in a worktree, a permission ask, a memory save, an AFT edit, `npm`/`uv` commands
+- [ ] CI fails on any srt violation in that run, unless listed in `tests/smoke/expected-violations.txt` with a reason
 
 ### Task 4.1: Default permission policy
 **Files:** `config/permissions/config.json`, `templates/project-permissions.json`
@@ -212,7 +227,7 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 ## M7 — Doctor, uninstall, idempotency
 
 ### Task 7.1: `pide doctor`
-- [ ] Checks, each naming its requirement: R1 versions vs lockfiles and LSP servers runnable; R2 AFT binary version + effective config has no auto-install; R3 policy loaded; R4 srt present + live probe (`cat ~/.ssh/...` denied) + masking active; R5 markdownlint/prettier; R6 memory dirs; R7 skills discovered; R8 subagents/plan/todo loaded; R9 own extensions loaded; Keychain item names
+- [ ] Checks, each naming its requirement: R1 versions vs lockfiles and LSP servers runnable; R2 AFT binary version + effective config has no auto-install; R3 policy loaded; R4 srt present + live probe (`cat ~/.ssh/...` denied) (+ masking active after M10); R5 markdownlint/prettier; R6 memory dirs; R7 skills discovered; R8 subagents/plan/todo loaded; R9 own extensions loaded; Keychain item names
 - [ ] Test: shims break each check in turn → non-zero exit naming the requirement
 - [ ] `pide versions`: prints the combined table from `mise.lock`, `package-lock.json` and `.python-version` (name, locked version, installed version); doctor reuses it for the R1 check
 - [ ] `install.sh` ends with `pide doctor` and a summary: what changed (from the install manifest), active profile, Keychain items still missing, next command to run (TASK §5.1)

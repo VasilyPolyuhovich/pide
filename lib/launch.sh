@@ -33,6 +33,25 @@ pide_load_keys() {
   done < "$providers_file"
 }
 
+# Refuse to start where the workspace write grant (".") would cover the
+# user's home, pide's own files or places that run code at login: from $HOME
+# or an ancestor of it, the agent could write ~/Library/LaunchAgents or
+# replace ~/.local/bin/pide; from ~/.pide, its own configuration.
+pide_check_cwd() {
+  local cwd home
+  cwd="$(pwd -P)"
+  home="$(cd "$HOME" && pwd -P)"
+  case "$home/" in
+    "$cwd"/* | "$cwd/") _pide_err "refusing to run in $cwd: the agent could write your whole home directory. cd into a project first."; return 1 ;;
+  esac
+  case "$cwd/" in
+    "$home"/.pide/* | "$home"/Library/* | "$home"/.local/* | "$home"/.config/* | "$home"/.ssh/*)
+      _pide_err "refusing to run in $cwd: it holds configuration that must not be writable by the agent. cd into a project first."
+      return 1
+      ;;
+  esac
+}
+
 pide_prepare() {
   local share="$1"
   local pide_home="$HOME/.pide"
@@ -44,6 +63,7 @@ pide_prepare() {
   [ -x "$SRT" ] || { _pide_err "srt not found at $SRT; refusing to run Pi without the sandbox. Run install.sh."; return 1; }
   [ -x "$PI" ] || { _pide_err "pi not found at $PI. Run install.sh."; return 1; }
   [ -x "$toolchain/bin/node" ] || { _pide_err "node not found at $toolchain/bin/node. Run install.sh."; return 1; }
+  pide_check_cwd || return 1
 
   local profile="${PIDE_PROFILE:-default}"
   case "$profile" in
@@ -68,6 +88,21 @@ pide_prepare() {
   for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft worktrees; do
     mkdir -p "$pide_home/$d"
   done
+  # Package state that lives in the agent dir (DECISIONS write map):
+  # pi-plan-mode drafts (it requires mode 0700, no symlink) are writable in
+  # place. permission-system logs go to ~/.pide/state through a symlink, so
+  # the whole extensions tree stays write-denied and the link cannot be swapped.
+  mkdir -p "$pide_home/agent/pi-plan-mode" "$pide_home/state/permission-logs"
+  chmod 700 "$pide_home/agent/pi-plan-mode" "$pide_home/state/permission-logs"
+  local logs="$pide_home/agent/extensions/pi-permission-system/logs"
+  if [ ! -L "$logs" ]; then
+    mkdir -p "$(dirname "$logs")"
+    rm -rf "$logs"
+    ln -s "$pide_home/state/permission-logs" "$logs"
+  fi
+  # npm reads ~/.npmrc, which is read-denied (it may hold tokens); give it an
+  # empty user config of its own so it does not fail on EPERM.
+  [ -f "$pide_home/config/npmrc" ] || { mkdir -p "$pide_home/config" && : > "$pide_home/config/npmrc"; }
 
   # shellcheck source=lib/sandbox.sh
   . "$share/lib/sandbox.sh"
@@ -83,6 +118,11 @@ pide_prepare() {
   export PI_CODING_AGENT_SESSION_DIR="$pide_home/state/sessions"
   export PI_OFFLINE=1
   export npm_config_cache="$pide_home/cache/npm"
+  export npm_config_userconfig="$pide_home/config/npmrc"
+  # uv downloads interpreters from GitHub, which the sandbox blocks: fail with
+  # uv's own clear message and use the toolchain Python instead.
+  export UV_PYTHON_DOWNLOADS=never
+  export PI_SUBAGENTS_WORKTREE_DIR="$pide_home/worktrees"
   export UV_CACHE_DIR="$pide_home/cache/uv"
   export AFT_CACHE_DIR="$pide_home/cache/aft"
   export AFT_STORAGE_DIR="$pide_home/state/aft"

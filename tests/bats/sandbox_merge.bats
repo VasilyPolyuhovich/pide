@@ -60,21 +60,25 @@ has() { # has <jq-array-path> <value>
   done
 }
 
-@test "read-only pide paths are write-denied" {
+@test "read-only pide paths and login-time code dirs are write-denied" {
   render_default
-  for p in '~/.pide/toolchain' '~/.pide/share' '~/.pide/config' '~/.config/cortexkit/aft.jsonc'; do
+  for p in '~/.pide/toolchain' '~/.pide/share' '~/.pide/config' '~/.config/cortexkit/aft.jsonc' \
+    '~/Library/LaunchAgents' '~/.local/bin'; do
     has '.filesystem.denyWrite' "$p" || { echo "missing denyWrite $p"; return 1; }
   done
 }
 
-@test "the agent dir is not writable, except Pi's trust lock" {
-  # Pi takes trust.json.lock (a directory) even to read trust decisions.
+@test "the agent dir is not writable, except package state from the write map" {
+  # Pi takes trust.json.lock (a directory) even to read trust decisions;
+  # pi-plan-mode keeps drafts in the agent dir. (permission-system logs are a
+  # symlink into ~/.pide/state, so extensions/** stays denied.)
   render_default
   run jq -r '.filesystem.allowWrite[] | select(startswith("~/.pide/agent"))' "$TMP/out.json"
-  [ "$output" = "~/.pide/agent/trust.json.lock" ]
+  [ "$output" = "$(printf '%s\n' '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode')" ]
   # Defense in depth: policy files are denied explicitly as well, so a later,
   # broader allowWrite cannot expose them.
-  for p in settings.json models.json model-hosts providers trust.json auth.json extensions 'extensions/**'; do
+  for p in settings.json models.json model-hosts providers trust.json auth.json pi-plan-mode.json plan-mode.json \
+    extensions 'extensions/**' skills prompts themes agents; do
     has '.filesystem.denyWrite' "~/.pide/agent/$p" || { echo "missing denyWrite ~/.pide/agent/$p"; return 1; }
   done
 }
@@ -84,7 +88,8 @@ has() { # has <jq-array-path> <value>
   expected="$(printf '%s\n' . "$TMP/tmpdir" \
     '~/.pide/state/sessions' '~/.pide/state/memory' '~/.pide/state/audit' '~/.pide/state/aft' \
     '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/aft' '~/.pide/worktrees' \
-    '~/.pide/agent/trust.json.lock' | LC_ALL=C sort)"
+    '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode' \
+    '~/.pide/state/permission-logs' | LC_ALL=C sort)"
   actual="$(jq -r '.filesystem.allowWrite[]' "$TMP/out.json" | LC_ALL=C sort)"
   [ "$actual" = "$expected" ]
 }
