@@ -239,6 +239,7 @@ table is the missing half. Every new package gets a row before it is added.
 | AFT | `AFT_STORAGE_DIR`, `AFT_CACHE_DIR` | none (hardened config) | `~/.pide/state/aft`, `~/.pide/cache/aft` |
 | npm | cache; reads `~/.npmrc` (read-denied: may hold tokens) | registries | `npm_config_cache`, `npm_config_userconfig=~/.pide/config/npmrc` (empty) |
 | uv | cache; downloads Python from GitHub (blocked) | PyPI | `UV_CACHE_DIR`; `UV_PYTHON_DOWNLOADS=never` |
+| Python | `__pycache__` next to sources, including the read-only toolchain stdlib | — | `PYTHONPYCACHEPREFIX=~/.pide/cache/python` (found by the smoke run) |
 | git | `.git/config` on `init`/`clone`/`remote` (srt mandatory deny) | git hosts (not allowed) | remote operations outside `pide` (README) |
 
 Other gaps found in the same review and fixed: the workspace grant `.` covered

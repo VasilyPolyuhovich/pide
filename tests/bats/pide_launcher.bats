@@ -226,6 +226,7 @@ teardown() {
   grep -qx "npm_config_userconfig=$HOME/.pide/config/npmrc" "$REC/env"
   [ -f "$HOME/.pide/config/npmrc" ]
   grep -qx "UV_PYTHON_DOWNLOADS=never" "$REC/env"
+  grep -qx "PYTHONPYCACHEPREFIX=$HOME/.pide/cache/python" "$REC/env"
   grep -qx "PI_SUBAGENTS_WORKTREE_DIR=$HOME/.pide/worktrees" "$REC/env"
 }
 

@@ -4,3 +4,7 @@
 deny\(1\) sysctl-read kern\.iossupportversion
 # Node asks the DNS-config service; srt's proxy resolves names, so this is unused.
 deny\(1\) mach-lookup com\.apple\.SystemConfiguration\.DNSConfiguration
+# Node tries the system resolver directly before using the proxy; srt's proxy
+# resolves names, the request still succeeds (checked by the smoke run).
+deny\(1\) network-outbound /private/var/run/mDNSResponder
+deny\(1\) network-outbound$

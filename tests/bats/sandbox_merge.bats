@@ -87,7 +87,7 @@ has() { # has <jq-array-path> <value>
   render_default
   expected="$(printf '%s\n' . "$TMP/tmpdir" \
     '~/.pide/state/sessions' '~/.pide/state/memory' '~/.pide/state/audit' '~/.pide/state/aft' \
-    '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/aft' '~/.pide/worktrees' \
+    '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/python' '~/.pide/cache/aft' '~/.pide/worktrees' \
     '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode' \
     '~/.pide/state/permission-logs' '~/.pide/state/pi' \
     '~/.pide/agent/settings.json.lock' '~/.pide/agent/auth.json.lock' | LC_ALL=C sort)"

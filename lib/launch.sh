@@ -85,7 +85,7 @@ pide_prepare() {
   # Writable dirs must exist before the sandbox starts: srt allows writes only
   # to paths named in the policy, and the agent cannot create them itself.
   local d
-  for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft worktrees; do
+  for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft cache/python worktrees; do
     mkdir -p "$pide_home/$d"
   done
   # Package state that lives in the agent dir (DECISIONS write map):
@@ -137,6 +137,8 @@ pide_prepare() {
   export UV_PYTHON_DOWNLOADS=never
   export PI_SUBAGENTS_WORKTREE_DIR="$pide_home/worktrees"
   export UV_CACHE_DIR="$pide_home/cache/uv"
+  # Bytecode goes to a writable cache: the toolchain stdlib is read-only.
+  export PYTHONPYCACHEPREFIX="$pide_home/cache/python"
   export AFT_CACHE_DIR="$pide_home/cache/aft"
   export AFT_STORAGE_DIR="$pide_home/state/aft"
   export REMEMBER_GLOBAL_DIR="$pide_home/state/memory"

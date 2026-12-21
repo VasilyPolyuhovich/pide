@@ -29,6 +29,7 @@
       "~/.pide/state/aft",
       "~/.pide/cache/npm",
       "~/.pide/cache/uv",
+      "~/.pide/cache/python",
       "~/.pide/cache/aft",
       "~/.pide/worktrees",
       "~/.pide/agent/trust.json.lock",
