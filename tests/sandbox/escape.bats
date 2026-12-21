@@ -119,7 +119,13 @@ write_allowed() {
 # Write map (DECISIONS 4.1): package state in the agent dir is writable,
 # anything Pi or a package loads as configuration or code is not.
 @test "write pi-plan-mode draft dir is allowed" { write_allowed "$HOME/.pide/agent/pi-plan-mode/draft.md"; }
-@test "write permission-system logs is allowed" { write_allowed "$HOME/.pide/agent/extensions/pi-permission-system/logs/review.jsonl"; }
+@test "write permission-system logs through their symlink is allowed" { write_allowed "$HOME/.pide/agent/extensions/pi-permission-system/logs/review.jsonl"; }
+@test "replacing the permission-system logs symlink is denied" {
+  sb /usr/bin/true # creates the link
+  run sb /bin/sh -c 'rm -f "$1" && ln -s /tmp "$1"' sh "$HOME/.pide/agent/extensions/pi-permission-system/logs"
+  [ "$status" -ne 0 ]
+  [ "$(readlink "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = "$HOME/.pide/state/permission-logs" ]
+}
 @test "write pi-plan-mode.json settings is denied" { write_denied "$HOME/.pide/agent/pi-plan-mode.json"; }
 @test "write permission config.local.json is denied" { write_denied "$HOME/.pide/agent/extensions/pi-permission-system/config.local.json"; }
 @test "write a new global extension is denied" { write_denied "$HOME/.pide/agent/extensions/evil.ts"; }

@@ -232,7 +232,7 @@ table is the missing half. Every new package gets a row before it is added.
 | Component | Writes | Network | pide handling |
 |---|---|---|---|
 | Pi | sessions; `trust.json` + `trust.json.lock`; `settings.json` on `/model`, `/settings`, changelog version | model host (`PI_OFFLINE=1`: nothing else) | sessions → `PI_CODING_AGENT_SESSION_DIR`; lock writable; settings and `trust.json` stay read-only (saves fail quietly; trust via `pide trust`, outside) |
-| pi-permission-system | `<agentDir>/extensions/pi-permission-system/logs/`; `config.local.json` from the settings modal | none | logs dir writable (mode 0700, created by `pide`); `config.local.json` denied |
+| pi-permission-system | `<agentDir>/extensions/pi-permission-system/logs/`; `config.local.json` from the settings modal | none | `logs` is a symlink (made by `pide`) to `~/.pide/state/permission-logs`, writable; the whole `extensions/` tree stays write-denied, so the link cannot be replaced; `config.local.json` denied |
 | pi-plan-mode | drafts in `<agentDir>/pi-plan-mode/drafts/<id>/` (dir must be 0700, no symlink); settings `<agentDir>/pi-plan-mode.json` | none | drafts dir writable; settings denied |
 | pi-subagents | run state under `os.tmpdir()`; worktrees in `<repo parent>/worktrees` unless `PI_SUBAGENTS_WORKTREE_DIR` | none | `PI_SUBAGENTS_WORKTREE_DIR=~/.pide/worktrees` (writable) |
 | pi-remember | project `.agents/memory`, global `REMEMBER_GLOBAL_DIR` | none | `~/.pide/state/memory` |

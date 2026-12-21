@@ -70,14 +70,15 @@ has() { # has <jq-array-path> <value>
 
 @test "the agent dir is not writable, except package state from the write map" {
   # Pi takes trust.json.lock (a directory) even to read trust decisions;
-  # pi-plan-mode keeps drafts and permission-system its logs in the agent dir.
+  # pi-plan-mode keeps drafts in the agent dir. (permission-system logs are a
+  # symlink into ~/.pide/state, so extensions/** stays denied.)
   render_default
   run jq -r '.filesystem.allowWrite[] | select(startswith("~/.pide/agent"))' "$TMP/out.json"
-  [ "$output" = "$(printf '%s\n' '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode' '~/.pide/agent/extensions/pi-permission-system/logs')" ]
+  [ "$output" = "$(printf '%s\n' '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode')" ]
   # Defense in depth: policy files are denied explicitly as well, so a later,
   # broader allowWrite cannot expose them.
   for p in settings.json models.json model-hosts providers trust.json auth.json pi-plan-mode.json plan-mode.json \
-    'extensions/*.*' 'extensions/*/*.*' skills prompts themes agents; do
+    extensions 'extensions/**' skills prompts themes agents; do
     has '.filesystem.denyWrite' "~/.pide/agent/$p" || { echo "missing denyWrite ~/.pide/agent/$p"; return 1; }
   done
 }
@@ -88,7 +89,7 @@ has() { # has <jq-array-path> <value>
     '~/.pide/state/sessions' '~/.pide/state/memory' '~/.pide/state/audit' '~/.pide/state/aft' \
     '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/aft' '~/.pide/worktrees' \
     '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode' \
-    '~/.pide/agent/extensions/pi-permission-system/logs' | LC_ALL=C sort)"
+    '~/.pide/state/permission-logs' | LC_ALL=C sort)"
   actual="$(jq -r '.filesystem.allowWrite[]' "$TMP/out.json" | LC_ALL=C sort)"
   [ "$actual" = "$expected" ]
 }

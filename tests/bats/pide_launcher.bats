@@ -216,7 +216,8 @@ teardown() {
   run "$ROOT/bin/pide"
   [ "$status" -eq 0 ]
   [ "$(stat -f '%Lp' "$HOME/.pide/agent/pi-plan-mode")" = 700 ]
-  [ "$(stat -f '%Lp' "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = 700 ]
+  [ "$(stat -f '%Lp' "$HOME/.pide/state/permission-logs")" = 700 ]
+  [ "$(readlink "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = "$HOME/.pide/state/permission-logs" ]
 }
 
 @test "npm, uv and subagents are pointed at pide's own config and dirs" {

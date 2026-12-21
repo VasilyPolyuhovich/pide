@@ -33,7 +33,7 @@
       "~/.pide/worktrees",
       "~/.pide/agent/trust.json.lock",
       "~/.pide/agent/pi-plan-mode",
-      "~/.pide/agent/extensions/pi-permission-system/logs"
+      "~/.pide/state/permission-logs"
     ],
     "denyWrite": [
       "**/.pi",
@@ -70,8 +70,8 @@
       "~/.pide/agent/auth.json",
       "~/.pide/agent/pi-plan-mode.json",
       "~/.pide/agent/plan-mode.json",
-      "~/.pide/agent/extensions/*.*",
-      "~/.pide/agent/extensions/*/*.*",
+      "~/.pide/agent/extensions",
+      "~/.pide/agent/extensions/**",
       "~/.pide/agent/skills",
       "~/.pide/agent/prompts",
       "~/.pide/agent/themes",

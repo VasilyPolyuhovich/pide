@@ -88,10 +88,18 @@ pide_prepare() {
   for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft worktrees; do
     mkdir -p "$pide_home/$d"
   done
-  # Package state that lives in the agent dir (DECISIONS 4.1 write map):
-  # pi-plan-mode drafts (it requires mode 0700) and permission-system logs.
-  mkdir -p "$pide_home/agent/pi-plan-mode" "$pide_home/agent/extensions/pi-permission-system/logs"
-  chmod 700 "$pide_home/agent/pi-plan-mode" "$pide_home/agent/extensions/pi-permission-system/logs"
+  # Package state that lives in the agent dir (DECISIONS write map):
+  # pi-plan-mode drafts (it requires mode 0700, no symlink) are writable in
+  # place. permission-system logs go to ~/.pide/state through a symlink, so
+  # the whole extensions tree stays write-denied and the link cannot be swapped.
+  mkdir -p "$pide_home/agent/pi-plan-mode" "$pide_home/state/permission-logs"
+  chmod 700 "$pide_home/agent/pi-plan-mode" "$pide_home/state/permission-logs"
+  local logs="$pide_home/agent/extensions/pi-permission-system/logs"
+  if [ ! -L "$logs" ]; then
+    mkdir -p "$(dirname "$logs")"
+    rm -rf "$logs"
+    ln -s "$pide_home/state/permission-logs" "$logs"
+  fi
   # npm reads ~/.npmrc, which is read-denied (it may hold tokens); give it an
   # empty user config of its own so it does not fail on EPERM.
   [ -f "$pide_home/config/npmrc" ] || { mkdir -p "$pide_home/config" && : > "$pide_home/config/npmrc"; }
