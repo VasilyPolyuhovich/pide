@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    env:
+      # bats-core v1.14.0, pinned by commit
+      BATS_SHA: eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch bats-core (pinned)
+        run: |
+          git init -q "$RUNNER_TEMP/bats"
+          git -C "$RUNNER_TEMP/bats" fetch -q --depth 1 https://github.com/bats-core/bats-core.git "$BATS_SHA"
+          git -C "$RUNNER_TEMP/bats" checkout -q FETCH_HEAD
+
+      - name: Harness tests
+        run: '"$RUNNER_TEMP/bats/bin/bats" tests/ci/harness.bats'
+
+      - name: Clean environment smoke
+        run: |
+          tests/ci/run.sh /bin/sh -c 'echo "HOME=$HOME"; echo "PATH=$PATH"'
+          tests/ci/run.sh sw_vers
