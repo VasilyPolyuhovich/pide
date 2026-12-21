@@ -1,0 +1,129 @@
+#!/usr/bin/env bats
+# Unit tests for bin/pide with a fake toolchain: a fake srt records its argv,
+# environment and the settings file it was given. Nothing real is started.
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  TMP="$(mktemp -d)"
+  export HOME="$TMP/home"
+  export TMPDIR="$TMP/tmp"
+  REC="$TMP/rec"
+  mkdir -p "$HOME/.pide/agent" "$HOME/.pide/toolchain/node_modules/.bin" "$HOME/.pide/toolchain/bin" "$TMPDIR" "$REC"
+  printf '#!/bin/sh\nexit 0\n' > "$HOME/.pide/toolchain/node_modules/.bin/pi"
+  printf '#!/bin/sh\nexit 0\n' > "$HOME/.pide/toolchain/bin/node"
+  cat > "$HOME/.pide/toolchain/node_modules/.bin/srt" <<FAKE
+#!/bin/bash
+printf '%s\n' "\$@" > "$REC/argv"
+env > "$REC/env"
+settings="\$2"
+cp "\$settings" "$REC/settings.json"
+stat -f '%Lp' "\$settings" > "$REC/mode"
+umask > "$REC/umask"
+exit "\${FAKE_SRT_EXIT:-0}"
+FAKE
+  chmod +x "$HOME"/.pide/toolchain/node_modules/.bin/* "$HOME/.pide/toolchain/bin/node"
+  echo "llm.example.com" > "$HOME/.pide/agent/model-hosts"
+}
+
+teardown() {
+  rm -rf "$TMP"
+}
+
+@test "runs pi through srt with settings, then -- and the user's args" {
+  run "$ROOT/bin/pide" --print "two words" -c
+  [ "$status" -eq 0 ]
+  [ "$(sed -n 1p "$REC/argv")" = "--settings" ]
+  [ "$(sed -n 3p "$REC/argv")" = "--" ]
+  [ "$(sed -n 4p "$REC/argv")" = "$HOME/.pide/toolchain/node_modules/.bin/pi" ]
+  [ "$(sed -n 5p "$REC/argv")" = "--print" ]
+  [ "$(sed -n 6p "$REC/argv")" = "two words" ]
+  [ "$(sed -n 7p "$REC/argv")" = "-c" ]
+}
+
+@test "refuses to start without srt (no unsandboxed fallback)" {
+  rm "$HOME/.pide/toolchain/node_modules/.bin/srt"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refusing to run Pi without the sandbox"* ]]
+}
+
+@test "settings file is private while srt runs and removed afterwards" {
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$REC/mode")" = "600" ]
+  [ -z "$(ls -A "$TMPDIR")" ]
+}
+
+@test "settings file is removed when srt fails, and the exit code is kept" {
+  FAKE_SRT_EXIT=3 run "$ROOT/bin/pide"
+  [ "$status" -eq 3 ]
+  [ -z "$(ls -A "$TMPDIR")" ]
+}
+
+@test "settings come from the default profile and the model-hosts file" {
+  run "$ROOT/bin/pide"
+  jq -e '.network.allowedDomains | index("llm.example.com")' "$REC/settings.json"
+  jq -e '.filesystem.denyRead | index("~/.ssh")' "$REC/settings.json"
+}
+
+@test "model-hosts comments and blank lines are ignored" {
+  printf '# model\n\nllm.example.com\n' > "$HOME/.pide/agent/model-hosts"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.network.allowedDomains | map(select(. == "llm.example.com"))' "$REC/settings.json")" = '["llm.example.com"]' ]
+}
+
+@test "an invalid model host stops the launch" {
+  echo '*.proxy.runpod.net' > "$HOME/.pide/agent/model-hosts"
+  run "$ROOT/bin/pide"
+  [ "$status" -ne 0 ]
+  [ ! -e "$REC/argv" ]
+}
+
+@test "environment points Pi and tools at pide's own dirs" {
+  run "$ROOT/bin/pide"
+  grep -qx "PI_CODING_AGENT_DIR=$HOME/.pide/agent" "$REC/env"
+  grep -qx "PI_CODING_AGENT_SESSION_DIR=$HOME/.pide/state/sessions" "$REC/env"
+  grep -qx "PI_OFFLINE=1" "$REC/env"
+  grep -qx "npm_config_cache=$HOME/.pide/cache/npm" "$REC/env"
+  grep -qx "UV_CACHE_DIR=$HOME/.pide/cache/uv" "$REC/env"
+  grep -qx "AFT_CACHE_DIR=$HOME/.pide/cache/aft" "$REC/env"
+  grep -qx "AFT_STORAGE_DIR=$HOME/.pide/state/aft" "$REC/env"
+  grep -qx "REMEMBER_GLOBAL_DIR=$HOME/.pide/state/memory" "$REC/env"
+}
+
+@test "writable state and cache dirs exist before the sandbox starts" {
+  run "$ROOT/bin/pide"
+  for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft worktrees; do
+    [ -d "$HOME/.pide/$d" ] || { echo "missing $d"; return 1; }
+  done
+}
+
+@test "a key in the environment never appears in srt's argv" {
+  PIDE_RUNPOD_API_KEY=sk-test-secret-123 run "$ROOT/bin/pide" --print hi
+  [ "$status" -eq 0 ]
+  [ -s "$REC/argv" ]
+  run ! grep -q 'sk-test-secret-123' "$REC/argv"
+}
+
+@test "an unsafe profile name is rejected" {
+  PIDE_PROFILE=../../etc run "$ROOT/bin/pide"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"profile"* ]]
+  [ ! -e "$REC/argv" ]
+}
+
+@test "pide works when called through a symlink" {
+  ln -s "$ROOT/bin/pide" "$TMP/pide-link"
+  run "$TMP/pide-link"
+  [ "$status" -eq 0 ]
+  [ -e "$REC/argv" ]
+}
+
+@test "the user's umask is passed through unchanged" {
+  umask 022
+  run "$ROOT/bin/pide"
+  [ "$(cat "$REC/umask")" = "0022" ]
+}

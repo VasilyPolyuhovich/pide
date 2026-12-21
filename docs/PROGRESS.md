@@ -79,3 +79,4 @@ Update this file in the same commit as the work it tracks.
 | 2026-12-21 | Public repo `VasilyPolyuhovich/pide` created; Tart deferred by the user — real installs only on GitHub macOS runners via a scratch-HOME harness (Task 0.2); manual TUI/agent checklist deferred, revisit before M6 |
 | 2026-12-21 | M0 done: develop/feature-PR git flow, CI harness green on both runners (PR #2) |
 | 2026-12-21 | M1 Task 1.1 done (PR #3): toolchain lockfiles, pinned mise bootstrap, versions verified in CI. Task 1.2: base sandbox policy + renderer, 14 unit tests |
+| 2026-12-21 | Task 1.2 merged (#4) incl. two security-review fixes (host auto-exec files). Task 1.3: `bin/pide` launcher, 13 unit tests |

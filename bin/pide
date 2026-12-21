@@ -1,0 +1,83 @@
+#!/bin/bash
+# pide: start the Pi coding agent inside the srt sandbox.
+#
+#   pide [pi arguments...]
+#
+# Renders the srt settings from the base policy and the active profile
+# (PIDE_PROFILE, default "default") plus the model hosts listed in
+# ~/.pide/agent/model-hosts, then runs `srt --settings <file> -- pi ...`.
+# There is no unsandboxed fallback: without srt, pide refuses to start.
+set -euo pipefail
+
+die() {
+  echo "pide: $*" >&2
+  exit 1
+}
+
+# Resolve the real location of this script (it is usually called via a symlink).
+self="$0"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in
+    /*) self="$link" ;;
+    *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+PIDE_SHARE="$(cd "$(dirname "$self")/.." && pwd)"
+
+PIDE_HOME="$HOME/.pide"
+TOOLCHAIN="$PIDE_HOME/toolchain"
+SRT="$TOOLCHAIN/node_modules/.bin/srt"
+PI="$TOOLCHAIN/node_modules/.bin/pi"
+
+[ -x "$SRT" ] || die "srt not found at $SRT; refusing to run Pi without the sandbox. Run install.sh."
+[ -x "$PI" ] || die "pi not found at $PI. Run install.sh."
+[ -x "$TOOLCHAIN/bin/node" ] || die "node not found at $TOOLCHAIN/bin/node. Run install.sh."
+
+profile="${PIDE_PROFILE:-default}"
+case "$profile" in
+  *[!a-z0-9-]* | "") die "invalid profile name: $profile" ;;
+esac
+profile_file="$PIDE_SHARE/config/profiles/$profile.json"
+[ -f "$profile_file" ] || die "unknown profile: $profile"
+
+model_hosts=()
+hosts_file="$PIDE_HOME/agent/model-hosts"
+if [ -f "$hosts_file" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%%#*}"
+    line="$(printf '%s' "$line" | tr -d '[:space:]')"
+    [ -n "$line" ] && model_hosts+=("$line")
+  done < "$hosts_file"
+fi
+
+# Writable dirs must exist before the sandbox starts: srt allows writes only
+# to paths named in the policy, and the agent cannot create them itself.
+for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft worktrees; do
+  mkdir -p "$PIDE_HOME/$d"
+done
+
+# shellcheck source=lib/sandbox.sh
+. "$PIDE_SHARE/lib/sandbox.sh"
+
+# mktemp creates the file with mode 0600. No umask change: srt and Pi inherit it.
+settings="$(mktemp "${TMPDIR:-/tmp}/pide-srt.XXXXXX")"
+trap 'rm -f "$settings"' EXIT
+sandbox_render "$PIDE_SHARE/config/sandbox/base.json" "$profile_file" \
+  ${model_hosts[@]+"${model_hosts[@]}"} > "$settings" || die "could not render sandbox settings"
+
+export PATH="$TOOLCHAIN/bin:$TOOLCHAIN/node_modules/.bin:$PATH"
+export PI_CODING_AGENT_DIR="$PIDE_HOME/agent"
+export PI_CODING_AGENT_SESSION_DIR="$PIDE_HOME/state/sessions"
+export PI_OFFLINE=1
+export npm_config_cache="$PIDE_HOME/cache/npm"
+export UV_CACHE_DIR="$PIDE_HOME/cache/uv"
+export AFT_CACHE_DIR="$PIDE_HOME/cache/aft"
+export AFT_STORAGE_DIR="$PIDE_HOME/state/aft"
+export REMEMBER_GLOBAL_DIR="$PIDE_HOME/state/memory"
+
+# Not exec: the EXIT trap must remove the settings file after srt ends.
+# srt stays in the foreground so the TUI keeps the terminal.
+status=0
+"$SRT" --settings "$settings" -- "$PI" "$@" || status=$?
+exit "$status"

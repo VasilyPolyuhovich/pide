@@ -48,3 +48,6 @@ jobs:
 
       - name: srt accepts the rendered default policy
         run: tests/ci/run.sh tests/ci/srt-smoke.sh
+
+      - name: pide runs Pi inside the sandbox
+        run: tests/ci/run.sh bin/pide --version
