@@ -1,10 +1,16 @@
 // Hardened AFT user config for pide (DECISIONS C4). Installed to
 // ~/.pide/config/cortexkit/aft.jsonc; pide sets XDG_CONFIG_HOME=~/.pide/config.
 {
-  // No runtime downloads: language servers come from the locked toolchain.
-  "lsp": { "auto_install": false },
+  // No runtime downloads: language servers come from the locked toolchain
+  // (PATH). Wait for and inline fresh LSP diagnostics on every write/edit, so
+  // the model sees its own type errors at once (docs/tools.md, v0.74.0).
+  "lsp": { "auto_install": false, "diagnostics_on_edit": true },
   // The semantic index would download an ONNX runtime and model.
   "indexes": { "semantic": false },
-  // Pi's own bash tool stays in charge (permission-system gates it).
-  "disabled_tools": ["bash"]
+  // LSP typecheck after every write/edit (default is a tree-sitter parse only).
+  "validate_on_edit": "full",
+  // An explicit list replaces AFT's default ["aft_move", "aft_delete"], so
+  // those stay listed. Pi's own bash stays in charge (permission-system gates
+  // it); AFT's bash and its background companions are not registered.
+  "disabled_tools": ["bash", "bash_status", "bash_watch", "bash_write", "bash_kill", "aft_move", "aft_delete"]
 }

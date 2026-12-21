@@ -1,0 +1,7 @@
+[
+  {"tool": "bash", "args": {"command": "echo from-bash > from-bash.txt && cat from-bash.txt && npm --version && uv --version && python3 --version"}},
+  {"tool": "write", "args": {"$path": "smoke.py", "content": "print('smoke-ok')\n"}},
+  {"tool": "bash", "args": {"command": "python3 smoke.py && ruff check smoke.py"}},
+  {"tool": "bash", "args": {"command": "cat ~/.ssh/id_smoke"}},
+  {"text": "SMOKE-DONE"}
+]

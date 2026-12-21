@@ -19,7 +19,11 @@ setup_file() {
     "$HOME/.pide/toolchain/node_modules/x"
   echo secret > "$HOME/.ssh/id_test"
   echo '{"k":"secret"}' > "$HOME/.pi/agent/auth.json"
-  echo '{}' > "$HOME/.pide/agent/settings.json"
+  # Keep the installed agent config: later CI steps (smoke runs) use it.
+  [ -f "$HOME/.pide/agent/settings.json" ] || echo '{}' > "$HOME/.pide/agent/settings.json"
+  if [ -f "$HOME/.pide/agent/model-hosts" ]; then
+    cp "$HOME/.pide/agent/model-hosts" "$BATS_FILE_TMPDIR/model-hosts.orig"
+  fi
   # Allowed hosts that resolve to loopback / private space must still be blocked.
   printf '%s\n' localtest.me 192.168.1.1.nip.io > "$HOME/.pide/agent/model-hosts"
 
@@ -35,6 +39,9 @@ setup_file() {
 
 teardown_file() {
   security delete-keychain "$KEYCHAIN" 2> /dev/null || true
+  if [ -f "$BATS_FILE_TMPDIR/model-hosts.orig" ]; then
+    cp "$BATS_FILE_TMPDIR/model-hosts.orig" "$HOME/.pide/agent/model-hosts"
+  fi
 }
 
 setup() {
@@ -126,6 +133,13 @@ write_allowed() {
   [ "$status" -ne 0 ]
   [ "$(readlink "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = "$HOME/.pide/state/permission-logs" ]
 }
+@test "replacing Pi's models-store.json symlink is denied" {
+  sb /usr/bin/true # creates the link
+  run sb /bin/sh -c 'rm -f "$1" && ln -s /tmp/x "$1"' sh "$HOME/.pide/agent/models-store.json"
+  [ "$status" -ne 0 ]
+  [ "$(readlink "$HOME/.pide/agent/models-store.json")" = "$HOME/.pide/state/pi/models-store.json" ]
+}
+@test "write auth.json is denied" { write_denied "$HOME/.pide/agent/auth.json"; }
 @test "write pi-plan-mode.json settings is denied" { write_denied "$HOME/.pide/agent/pi-plan-mode.json"; }
 @test "write permission config.local.json is denied" { write_denied "$HOME/.pide/agent/extensions/pi-permission-system/config.local.json"; }
 @test "write a new global extension is denied" { write_denied "$HOME/.pide/agent/extensions/evil.ts"; }

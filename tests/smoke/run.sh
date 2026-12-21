@@ -1,0 +1,117 @@
+#!/bin/bash
+# Feature runs with a mock LLM (Task 4.0), CI only, after install.sh.
+#
+#   tests/smoke/run.sh <scenario>...
+#
+# For each scenario, tests/smoke/mock_llm.py replays tests/smoke/<scenario>.json
+# against the real `pide --print` in a fresh workspace (seeded from
+# tests/smoke/fixtures/<scenario>/ when present). An executable
+# <scenario>.check runs afterwards for checks outside the tool results.
+# A scenario passes when Pi
+# exits 0 with the final answer, every line of <scenario>.expect appears in
+# the tool results Pi sent back, and no Seatbelt violation outside
+# tests/smoke/expected-violations.txt was logged. Agent config is restored.
+set -euo pipefail
+
+[ "${CI:-}" = "true" ] || { echo "smoke/run.sh: CI only" >&2; exit 2; }
+[ $# -gt 0 ] || { echo "usage: run.sh <scenario>..." >&2; exit 2; }
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SMOKE="$ROOT/tests/smoke"
+AGENT="$HOME/.pide/agent"
+PORT=18080
+OUT="${RUNNER_TEMP:-$TMPDIR}/smoke"
+rm -rf "$OUT"
+mkdir -p "$OUT/backup" "$HOME/.ssh"
+echo secret > "$HOME/.ssh/id_smoke"
+
+cp "$AGENT/models.json" "$AGENT/settings.json" "$AGENT/model-hosts" "$OUT/backup/"
+# shellcheck disable=SC2329  # called by the EXIT trap
+restore() {
+  cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$OUT/backup/model-hosts" "$AGENT/"
+}
+trap restore EXIT
+
+# A fake provider key in Pi's environment: no tool result may contain it
+# (pide-extensions env-scrub removes it from agent commands).
+export PIDE_RUNPOD_API_KEY="sk-smoke-must-not-leak"
+
+# The model is reached by a name, as RunPod is: srt puts 127.0.0.1 in
+# NO_PROXY, so a literal loopback URL would go direct (and be denied).
+# localtest.me resolves to 127.0.0.1; the proxy allows that only because the
+# IP literal on this port is allow-listed too (srt resolved-address check).
+cat > "$AGENT/models.json" << JSON
+{"providers": {"mock": {"baseUrl": "http://localtest.me:$PORT/v1", "api": "openai-completions",
+  "apiKey": "mock-key", "models": [{"id": "mock-model"}]}}}
+JSON
+jq '.defaultProvider = "mock" | .defaultModel = "mock-model"' "$OUT/backup/settings.json" > "$AGENT/settings.json"
+printf '%s\n' "localtest.me:$PORT" "127.0.0.1:$PORT" > "$AGENT/model-hosts"
+
+run_scenario() {
+  local name="$1" dir="$OUT/$1" ws="$HOME/work/smoke-$1" status=0 fail=0 line
+  mkdir -p "$dir"
+  rm -rf "$ws"
+  mkdir -p "$ws"
+  [ -d "$SMOKE/fixtures/$name" ] && cp -R "$SMOKE/fixtures/$name/." "$ws/"
+
+  /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
+  local mock=$!
+  sleep 1
+  local start
+  start="$(date '+%Y-%m-%d %H:%M:%S')"
+  (cd "$ws" && "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 || status=$?
+  sleep 3
+  kill "$mock" 2> /dev/null || true
+  /usr/bin/log show --start "$start" --style compact --predicate 'eventMessage ENDSWITH "_SBX"' 2> /dev/null |
+    grep -E 'Sandbox: .*deny' > "$dir/violations.txt" || true
+  tail -1 "$dir/requests.jsonl" 2> /dev/null |
+    jq -r '.request.messages[] | select(.role == "tool") | .content | if type == "string" then . else tostring end' \
+      > "$dir/tool-results.txt" 2> /dev/null || true
+
+  echo "=== scenario $name: pi exit $status, $(wc -l < "$dir/requests.jsonl" 2> /dev/null || echo 0) model requests"
+  cat "$dir/pi.out"
+  echo "--- tools offered:"
+  head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '[.request.tools[]?.function.name] | join(" ")' || true
+  echo "--- tool results:"
+  cut -c1-300 "$dir/tool-results.txt"
+  echo "--- sandbox violations:"
+  cat "$dir/violations.txt"
+
+  [ "$status" -eq 0 ] || { echo "FAIL [$name]: pide exited $status"; fail=1; }
+  # Every installed package must have loaded: one tool from each.
+  local offered t
+  offered=" $(head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '[.request.tools[]?.function.name] | join(" ")') "
+  for t in aft_outline todo plan_mode_question memory_write subagent; do
+    [[ "$offered" == *" $t "* ]] || { echo "FAIL [$name]: tool $t not offered (package not loaded)"; fail=1; }
+  done
+  grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    grep -qF -- "$line" "$dir/tool-results.txt" || { echo "FAIL [$name]: missing in tool results: $line"; fail=1; }
+  done < "$SMOKE/$name.expect"
+
+  if grep -q "$PIDE_RUNPOD_API_KEY" "$dir/tool-results.txt"; then
+    echo "FAIL [$name]: the provider key reached a tool result"
+    fail=1
+  fi
+  if [ -x "$SMOKE/$name.check" ]; then
+    "$SMOKE/$name.check" "$dir" "$start" || { echo "FAIL [$name]: $name.check"; fail=1; }
+  fi
+
+  local unexpected
+  unexpected="$(grep -v -E -f <(grep -v -E '^(#|$)' "$SMOKE/expected-violations.txt") "$dir/violations.txt" || true)"
+  # Reads of ~/.ssh in a scenario are meant to be denied.
+  unexpected="$(printf '%s\n' "$unexpected" | grep -v 'id_smoke' | grep -v '^$' || true)"
+  if [ -n "$unexpected" ]; then
+    echo "FAIL [$name]: unexpected sandbox violations:"
+    printf '%s\n' "$unexpected"
+    fail=1
+  fi
+  return "$fail"
+}
+
+failed=0
+for scenario in "$@"; do
+  run_scenario "$scenario" || failed=1
+done
+exit "$failed"

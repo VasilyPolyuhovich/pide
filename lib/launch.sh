@@ -85,7 +85,7 @@ pide_prepare() {
   # Writable dirs must exist before the sandbox starts: srt allows writes only
   # to paths named in the policy, and the agent cannot create them itself.
   local d
-  for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft worktrees; do
+  for d in state/sessions state/memory state/audit state/aft cache/npm cache/uv cache/aft cache/python worktrees; do
     mkdir -p "$pide_home/$d"
   done
   # Package state that lives in the agent dir (DECISIONS write map):
@@ -99,6 +99,19 @@ pide_prepare() {
     mkdir -p "$(dirname "$logs")"
     rm -rf "$logs"
     ln -s "$pide_home/state/permission-logs" "$logs"
+  fi
+  # Pi locks auth.json, models-store.json and settings.json with
+  # proper-lockfile (a <file>.lock dir next to each), even to read, and needs
+  # the files to exist. auth.json stays a read-only "{}" (keys come from the
+  # environment); models-store.json is Pi's availability cache, so it lives in
+  # ~/.pide/state/pi behind a symlink the agent cannot replace.
+  [ -e "$pide_home/agent/auth.json" ] || { (umask 077 && echo '{}' > "$pide_home/agent/auth.json"); }
+  mkdir -p "$pide_home/state/pi"
+  chmod 700 "$pide_home/state/pi"
+  [ -e "$pide_home/state/pi/models-store.json" ] || { (umask 077 && echo '{}' > "$pide_home/state/pi/models-store.json"); }
+  if [ ! -L "$pide_home/agent/models-store.json" ]; then
+    rm -f "$pide_home/agent/models-store.json"
+    ln -s "$pide_home/state/pi/models-store.json" "$pide_home/agent/models-store.json"
   fi
   # npm reads ~/.npmrc, which is read-denied (it may hold tokens); give it an
   # empty user config of its own so it does not fail on EPERM.
@@ -124,9 +137,12 @@ pide_prepare() {
   export UV_PYTHON_DOWNLOADS=never
   export PI_SUBAGENTS_WORKTREE_DIR="$pide_home/worktrees"
   export UV_CACHE_DIR="$pide_home/cache/uv"
+  # Bytecode goes to a writable cache: the toolchain stdlib is read-only.
+  export PYTHONPYCACHEPREFIX="$pide_home/cache/python"
   export AFT_CACHE_DIR="$pide_home/cache/aft"
   export AFT_STORAGE_DIR="$pide_home/state/aft"
   export REMEMBER_GLOBAL_DIR="$pide_home/state/memory"
+  export PIDE_AUDIT_DIR="$pide_home/state/audit"
   export XDG_CONFIG_HOME="$pide_home/config"
   pide_load_keys
 }

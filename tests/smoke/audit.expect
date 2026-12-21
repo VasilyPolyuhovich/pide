@@ -1,0 +1,3 @@
+key=scrubbed
+Denied by policy: 'bash' (rule 'sudo *')
+audited-command-ran

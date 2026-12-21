@@ -49,6 +49,9 @@ jobs:
           grep -E '^1\.10\.0$' "$RUNNER_TEMP/versions.log"
           tests/ci/run.sh /bin/sh -c 'mkdir -p ~/proj && cd ~/proj && ~/.local/bin/pide list'
 
+      - name: pide doctor
+        run: tests/ci/run.sh /bin/sh -c '~/.local/bin/pide doctor'
+
       - name: install.sh is idempotent
         run: tests/ci/run.sh ./install.sh --yes
 
@@ -57,6 +60,9 @@ jobs:
 
       - name: Runtime checks (S1 TUI, S7 unified log, S10 unix socket)
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/runtime.bats
+
+      - name: Feature run with a mock LLM, zero sandbox violations (Task 4.0)
+        run: tests/ci/run.sh tests/smoke/run.sh tools aft audit
 
       - name: Uninstall leaves nothing behind
         run: |

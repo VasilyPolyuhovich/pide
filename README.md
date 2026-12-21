@@ -16,7 +16,7 @@ cd pide
 ```
 
 Non-interactive: `./install.sh --yes --model-host abc-8000.proxy.runpod.net --model-id Qwen/Qwen3-Coder`
-(then store the key: `security add-generic-password -s pide.runpod -a pide -U -w`).
+(then store the key: `pide keys set runpod`; `pide keys list` shows what is stored).
 
 Everything goes into `~/.pide` and one link `~/.local/bin/pide`.
 Your own `~/.pi` and `~/.config` are not touched.

@@ -116,7 +116,7 @@ Decision 2026-12-21 (user): credential masking (spike S2) is deferred to the end
 - Stored as Keychain generic passwords `pide.<provider>`; `pide keys` adds, rotates and removes them.
 - `pide` reads them at launch (outside the sandbox) and exports `PIDE_<PROVIDER>_API_KEY` into the environment of `srt` and Pi; never into argv or a file.
 - `models.json` uses `"apiKey": "$PIDE_RUNPOD_API_KEY"`.
-- Residual risk, documented: any command inside the sandbox can read the key from its environment. It can only send it to allow-listed hosts (exact model host, package registries). M5 adds a bash spawn hook (Pi `examples/extensions/bash-spawn-hook.ts`) that removes `PIDE_*` from commands the agent runs; that narrows, not closes, the gap.
+- Residual risk, documented: any command inside the sandbox can read the key from its environment. It can only send it to allow-listed hosts (exact model host, package registries). `pide-extensions/env-scrub` (done 2026-12-21) overrides the bash tool with a spawn hook (Pi `createBashTool` + `spawnHook`) that removes `PIDE_*_API_KEY` from every command the agent runs; the smoke run checks that a fake key never reaches a tool result. That narrows, not closes, the gap: Pi's own process still holds the key.
 - Later improvement (M10): srt `credentials.envVars` with `mode: "mask"` + `network.tlsTerminate` (experimental), so the sandbox sees only a sentinel and the proxy substitutes the real value on requests to the model host.
 
 ---
@@ -231,14 +231,15 @@ table is the missing half. Every new package gets a row before it is added.
 
 | Component | Writes | Network | pide handling |
 |---|---|---|---|
-| Pi | sessions; `trust.json` + `trust.json.lock`; `settings.json` on `/model`, `/settings`, changelog version | model host (`PI_OFFLINE=1`: nothing else) | sessions → `PI_CODING_AGENT_SESSION_DIR`; lock writable; settings and `trust.json` stay read-only (saves fail quietly; trust via `pide trust`, outside) |
+| Pi | sessions; `<file>.lock` dirs (proper-lockfile) for `settings.json`, `auth.json`, `models-store.json`, even to read, and the files must exist; `models-store.json` (availability cache) on every start; `trust.json` + `trust.json.lock`; `settings.json` on `/model`, `/settings`, changelog version | model host (`PI_OFFLINE=1`: nothing else) | sessions → `PI_CODING_AGENT_SESSION_DIR`; lock dirs writable; `auth.json` pre-created as read-only `{}` (keys come from the environment); `models-store.json` is a symlink into `~/.pide/state/pi`; found by the Task 4.0 smoke run (Pi said "No models available"); settings and `trust.json` stay read-only (saves fail quietly; trust via `pide trust`, outside) |
 | pi-permission-system | `<agentDir>/extensions/pi-permission-system/logs/`; `config.local.json` from the settings modal | none | `logs` is a symlink (made by `pide`) to `~/.pide/state/permission-logs`, writable; the whole `extensions/` tree stays write-denied, so the link cannot be replaced; `config.local.json` denied |
 | pi-plan-mode | drafts in `<agentDir>/pi-plan-mode/drafts/<id>/` (dir must be 0700, no symlink); settings `<agentDir>/pi-plan-mode.json` | none | drafts dir writable; settings denied |
 | pi-subagents | run state under `os.tmpdir()`; worktrees in `<repo parent>/worktrees` unless `PI_SUBAGENTS_WORKTREE_DIR` | none | `PI_SUBAGENTS_WORKTREE_DIR=~/.pide/worktrees` (writable) |
 | pi-remember | project `.agents/memory`, global `REMEMBER_GLOBAL_DIR` | none | `~/.pide/state/memory` |
-| AFT | `AFT_STORAGE_DIR`, `AFT_CACHE_DIR` | none (hardened config) | `~/.pide/state/aft`, `~/.pide/cache/aft` |
+| AFT | `AFT_STORAGE_DIR`, `AFT_CACHE_DIR`; language servers resolved from project `node_modules/.bin`, AFT's cache or `PATH` | none (hardened config) | `~/.pide/state/aft`, `~/.pide/cache/aft`; LSPs from the toolchain on `PATH`. Smoke run (local, 2026-12-21) found two config gaps: diagnostics are async unless `lsp.diagnostics_on_edit: true` (now on, edits return pyright/TS errors inline), and an explicit `disabled_tools` replaces AFT's default (`aft_move`, `aft_delete` were enabled; AFT's own `bash_*` companions stayed) — both now listed |
 | npm | cache; reads `~/.npmrc` (read-denied: may hold tokens) | registries | `npm_config_cache`, `npm_config_userconfig=~/.pide/config/npmrc` (empty) |
 | uv | cache; downloads Python from GitHub (blocked) | PyPI | `UV_CACHE_DIR`; `UV_PYTHON_DOWNLOADS=never` |
+| Python | `__pycache__` next to sources, including the read-only toolchain stdlib | — | `PYTHONPYCACHEPREFIX=~/.pide/cache/python` (found by the smoke run) |
 | git | `.git/config` on `init`/`clone`/`remote` (srt mandatory deny) | git hosts (not allowed) | remote operations outside `pide` (README) |
 
 Other gaps found in the same review and fixed: the workspace grant `.` covered

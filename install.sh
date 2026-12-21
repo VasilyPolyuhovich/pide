@@ -146,7 +146,7 @@ printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an ex
 say "Copying pide files to $SHARE"
 run rm -rf "$SHARE"
 run mkdir -p "$SHARE"
-for d in bin lib config toolchain; do
+for d in bin lib config toolchain extensions; do
   run cp -R "$REPO/$d" "$SHARE/$d"
 done
 
@@ -186,6 +186,10 @@ for bin in node npm npx python3 uv uvx ruff rg fd; do
     ln -sfn "$target" "$TOOLCHAIN/bin/$bin"
   fi
 done
+# The toolchain is read-only in the sandbox; tools that run Python with -I
+# (pyright does) ignore PYTHONPYCACHEPREFIX and try to write bytecode next
+# to the stdlib. Compile it once here instead.
+run sh -c "'$TOOLCHAIN/bin/python3' -m compileall -q -j 0 \"\$('$TOOLCHAIN/bin/python3' -I -c 'import sysconfig; print(sysconfig.get_paths()[\"stdlib\"])')\" > /dev/null || true"
 
 say "Installing Pi, srt and Pi packages from package-lock.json (scripts disabled)"
 run cp "$SHARE/toolchain/package.json" "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/"
@@ -193,7 +197,11 @@ run sh -c "cd '$TOOLCHAIN' && PATH='$TOOLCHAIN/bin:/usr/bin:/bin' npm_config_cac
 
 # ---------------------------------------------------------------------------
 say "Writing Pi configuration to $AGENT"
-packages_json="$(for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done | jq -R . | jq -s .)"
+# pide's own extensions (audit log, key scrub) load last, from the share copy.
+packages_json="$({
+  for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done
+  printf '%s\n' "$SHARE/extensions"
+} | jq -R . | jq -s .)"
 jq -n --argjson packages "$packages_json" --arg model "$MODEL_ID" '{
   packages: $packages,
   defaultProvider: "runpod",
@@ -249,8 +257,9 @@ cat << EOF
     RunPod key:   $key_status in Keychain (item pide.runpod)
 EOF
 if [ "$key_status" = missing ]; then
-  echo "    add it later: security add-generic-password -s pide.runpod -a pide -U -w"
+  echo "    add it later: pide keys set runpod"
 fi
+echo "    check:        pide doctor"
 echo "    next:         cd <project> && pide"
 [ "$DRY" -eq 1 ] && say "Dry run finished: nothing was changed"
 exit 0

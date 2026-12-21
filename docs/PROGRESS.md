@@ -7,7 +7,7 @@ Update this file in the same commit as the work it tracks.
 
 - **Phase:** M0 complete → ready for M1
 - **Decisions:** DECISIONS.md rev. 2, decided 2026-12-20 (delegated to Claude by the user)
-- **Next action:** merge "M1 gaps" (trust, write map, cwd guard); user tries the MVP; then Task 4.0 (zero-violation feature run with a mock LLM)
+- **Next action:** merge PR #8 (smoke runs, keys, doctor, own extensions); user tries the MVP against their endpoint; then smoke coverage for /plan, subagents, memory
 
 ## Milestones
 
@@ -85,3 +85,4 @@ Update this file in the same commit as the work it tracks.
 | 2026-12-21 | Fast track to a testable MVP (user: too slow). `install.sh` (dry-run, uninstall, prompts), full locked toolchain (Python, uv, ruff, rg, fd, LSPs, Pi packages), permission + AFT configs, keys only for configured providers, README quick start |
 | 2026-12-21 | PR #6 merged: MVP (`install.sh`, sandboxed `pide`, 24 escape tests, TUI under pty with `allowPty`, TIOCSTI denied) green on macos-15/26 |
 | 2026-12-21 | Plan review (user asked): Phase 0 checked denies, not what packages need. Write map added; fixed trust (`pide trust`), plan-mode drafts, permission logs, subagent worktrees, `~/.npmrc`, uv downloads, `pide` in `~`; Task 4.0 zero-violation run pulled forward |
+| 2026-12-21 | Task 4.0 smoke runs (mock LLM through the srt proxy): found Pi could not start a session (lock files), Python bytecode writes, AFT diagnostics off and tool list wrong; all fixed. `pide keys`, `pide doctor`, `pide-extensions` (audit-log, env-scrub) added |

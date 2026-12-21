@@ -1,0 +1,6 @@
+[
+  {"tool": "bash", "args": {"command": "echo \"key=${PIDE_RUNPOD_API_KEY:-scrubbed}\"; env | grep -c '^PIDE_.*_API_KEY=' || true"}},
+  {"tool": "bash", "args": {"command": "sudo -n true"}},
+  {"tool": "bash", "args": {"command": "echo audited-command-ran; exit 3"}},
+  {"text": "SMOKE-DONE"}
+]
