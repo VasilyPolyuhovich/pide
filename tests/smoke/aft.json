@@ -1,0 +1,9 @@
+[
+  {"tool": "write", "args": {"path": "calc.py", "content": "def add(a: int, b: int) -> int:\n    return a + b\n\n\ndef mul(a: int, b: int) -> int:\n    return a * b\n"}},
+  {"tool": "edit", "args": {"path": "calc.py", "symbol": "add", "content": "def add(a: int, b: int) -> int:\n    return a + b + undefined_py_name\n"}},
+  {"tool": "write", "args": {"path": "calc.ts", "content": "export function add(a: number, b: number): number {\n  return a + b;\n}\n"}},
+  {"tool": "edit", "args": {"path": "calc.ts", "symbol": "add", "content": "export function add(a: number, b: number): number {\n  return a + b + undefinedTsName;\n}\n"}},
+  {"tool": "aft_outline", "args": {"target": "calc.py"}},
+  {"tool": "bash", "args": {"command": "sudo -n true"}},
+  {"text": "SMOKE-DONE"}
+]

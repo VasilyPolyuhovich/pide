@@ -236,7 +236,7 @@ table is the missing half. Every new package gets a row before it is added.
 | pi-plan-mode | drafts in `<agentDir>/pi-plan-mode/drafts/<id>/` (dir must be 0700, no symlink); settings `<agentDir>/pi-plan-mode.json` | none | drafts dir writable; settings denied |
 | pi-subagents | run state under `os.tmpdir()`; worktrees in `<repo parent>/worktrees` unless `PI_SUBAGENTS_WORKTREE_DIR` | none | `PI_SUBAGENTS_WORKTREE_DIR=~/.pide/worktrees` (writable) |
 | pi-remember | project `.agents/memory`, global `REMEMBER_GLOBAL_DIR` | none | `~/.pide/state/memory` |
-| AFT | `AFT_STORAGE_DIR`, `AFT_CACHE_DIR` | none (hardened config) | `~/.pide/state/aft`, `~/.pide/cache/aft` |
+| AFT | `AFT_STORAGE_DIR`, `AFT_CACHE_DIR`; language servers resolved from project `node_modules/.bin`, AFT's cache or `PATH` | none (hardened config) | `~/.pide/state/aft`, `~/.pide/cache/aft`; LSPs from the toolchain on `PATH`. Smoke run (local, 2026-12-21) found two config gaps: diagnostics are async unless `lsp.diagnostics_on_edit: true` (now on, edits return pyright/TS errors inline), and an explicit `disabled_tools` replaces AFT's default (`aft_move`, `aft_delete` were enabled; AFT's own `bash_*` companions stayed) — both now listed |
 | npm | cache; reads `~/.npmrc` (read-denied: may hold tokens) | registries | `npm_config_cache`, `npm_config_userconfig=~/.pide/config/npmrc` (empty) |
 | uv | cache; downloads Python from GitHub (blocked) | PyPI | `UV_CACHE_DIR`; `UV_PYTHON_DOWNLOADS=never` |
 | Python | `__pycache__` next to sources, including the read-only toolchain stdlib | — | `PYTHONPYCACHEPREFIX=~/.pide/cache/python` (found by the smoke run) |

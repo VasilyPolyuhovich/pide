@@ -1,78 +1,97 @@
 #!/bin/bash
-# Feature run with a mock LLM (Task 4.0), CI only, after install.sh.
-# Points the installed pide at tests/smoke/mock_llm.py, runs a scripted
-# session through the real `pide --print`, then checks:
-#   - Pi reached the model through the srt proxy and every tool call worked
-#   - no Seatbelt violation outside tests/smoke/expected-violations.txt
-# The agent config is restored afterwards.
+# Feature runs with a mock LLM (Task 4.0), CI only, after install.sh.
+#
+#   tests/smoke/run.sh <scenario>...
+#
+# For each scenario, tests/smoke/mock_llm.py replays tests/smoke/<scenario>.json
+# against the real `pide --print` in a fresh workspace (seeded from
+# tests/smoke/fixtures/<scenario>/ when present). A scenario passes when Pi
+# exits 0 with the final answer, every line of <scenario>.expect appears in
+# the tool results Pi sent back, and no Seatbelt violation outside
+# tests/smoke/expected-violations.txt was logged. Agent config is restored.
 set -euo pipefail
 
 [ "${CI:-}" = "true" ] || { echo "smoke/run.sh: CI only" >&2; exit 2; }
+[ $# -gt 0 ] || { echo "usage: run.sh <scenario>..." >&2; exit 2; }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SMOKE="$ROOT/tests/smoke"
 AGENT="$HOME/.pide/agent"
 PORT=18080
 OUT="${RUNNER_TEMP:-$TMPDIR}/smoke"
-WS="$HOME/work/smoke"
-rm -rf "$OUT" "$WS"
-mkdir -p "$OUT/backup" "$WS" "$HOME/.ssh"
+rm -rf "$OUT"
+mkdir -p "$OUT/backup" "$HOME/.ssh"
 echo secret > "$HOME/.ssh/id_smoke"
 
 cp "$AGENT/models.json" "$AGENT/settings.json" "$AGENT/model-hosts" "$OUT/backup/"
 # shellcheck disable=SC2329  # called by the EXIT trap
 restore() {
   cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$OUT/backup/model-hosts" "$AGENT/"
-  [ -n "${MOCK_PID:-}" ] && kill "$MOCK_PID" 2> /dev/null || true
 }
 trap restore EXIT
 
+# The model is reached by a name, as RunPod is: srt puts 127.0.0.1 in
+# NO_PROXY, so a literal loopback URL would go direct (and be denied).
+# localtest.me resolves to 127.0.0.1; the proxy allows that only because the
+# IP literal on this port is allow-listed too (srt resolved-address check).
 cat > "$AGENT/models.json" << JSON
 {"providers": {"mock": {"baseUrl": "http://localtest.me:$PORT/v1", "api": "openai-completions",
   "apiKey": "mock-key", "models": [{"id": "mock-model"}]}}}
 JSON
 jq '.defaultProvider = "mock" | .defaultModel = "mock-model"' "$OUT/backup/settings.json" > "$AGENT/settings.json"
-# The model is reached by a name, as RunPod is: srt puts 127.0.0.1 in
-# NO_PROXY, so a literal loopback URL would go direct (and be denied).
-# localtest.me resolves to 127.0.0.1; the proxy allows that only because the
-# IP literal on this port is allow-listed too (srt resolved-address check).
 printf '%s\n' "localtest.me:$PORT" "127.0.0.1:$PORT" > "$AGENT/model-hosts"
 
-/usr/bin/python3 "$ROOT/tests/smoke/mock_llm.py" "$PORT" "$ROOT/tests/smoke/script.json" "$OUT/requests.jsonl" &
-MOCK_PID=$!
-sleep 1
+run_scenario() {
+  local name="$1" dir="$OUT/$1" ws="$HOME/work/smoke-$1" status=0 fail=0 line
+  mkdir -p "$dir"
+  rm -rf "$ws"
+  mkdir -p "$ws"
+  [ -d "$SMOKE/fixtures/$name" ] && cp -R "$SMOKE/fixtures/$name/." "$ws/"
 
-start="$(date '+%Y-%m-%d %H:%M:%S')"
-status=0
-(cd "$WS" && "$HOME/.local/bin/pide" --print "Run the smoke script." < /dev/null) > "$OUT/pi.out" 2>&1 || status=$?
-sleep 3
-/usr/bin/log show --start "$start" --style compact --predicate 'eventMessage ENDSWITH "_SBX"' 2> /dev/null |
-  grep -E 'Sandbox: .*deny' > "$OUT/violations.txt" || true
+  /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
+  local mock=$!
+  sleep 1
+  local start
+  start="$(date '+%Y-%m-%d %H:%M:%S')"
+  (cd "$ws" && "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 || status=$?
+  sleep 3
+  kill "$mock" 2> /dev/null || true
+  /usr/bin/log show --start "$start" --style compact --predicate 'eventMessage ENDSWITH "_SBX"' 2> /dev/null |
+    grep -E 'Sandbox: .*deny' > "$dir/violations.txt" || true
+  tail -1 "$dir/requests.jsonl" 2> /dev/null |
+    jq -r '.request.messages[] | select(.role == "tool") | .content | if type == "string" then . else tostring end' \
+      > "$dir/tool-results.txt" 2> /dev/null || true
 
-echo "--- pi output (exit $status)"
-cat "$OUT/pi.out"
-echo "--- requests: $(wc -l < "$OUT/requests.jsonl" 2> /dev/null || echo 0)"
-echo "--- tools offered:"
-head -1 "$OUT/requests.jsonl" | jq -r '[.request.tools[]?.function.name] | join(" ")' || true
-echo "--- tool results:"
-tail -1 "$OUT/requests.jsonl" | jq -r '.request.messages[] | select(.role == "tool") | (.content | tostring | .[0:400])' || true
-echo "--- sandbox violations:"
-cat "$OUT/violations.txt"
+  echo "=== scenario $name: pi exit $status, $(wc -l < "$dir/requests.jsonl" 2> /dev/null || echo 0) model requests"
+  cat "$dir/pi.out"
+  echo "--- tools offered:"
+  head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '[.request.tools[]?.function.name] | join(" ")' || true
+  echo "--- tool results:"
+  cut -c1-300 "$dir/tool-results.txt"
+  echo "--- sandbox violations:"
+  cat "$dir/violations.txt"
 
-fail=0
-[ "$status" -eq 0 ] || { echo "FAIL: pide exited $status"; fail=1; }
-grep -q SMOKE-DONE "$OUT/pi.out" || { echo "FAIL: no final answer"; fail=1; }
-[ "$(cat "$WS/from-bash.txt" 2> /dev/null)" = "from-bash" ] || { echo "FAIL: bash tool did not write"; fail=1; }
-grep -q "smoke-ok" "$WS/smoke.py" 2> /dev/null || { echo "FAIL: write tool did not write"; fail=1; }
-tail -1 "$OUT/requests.jsonl" | grep -q 'smoke-ok' || { echo "FAIL: smoke.py did not run"; fail=1; }
-tail -1 "$OUT/requests.jsonl" | grep -q 'ssh-denied' || { echo "FAIL: ~/.ssh was readable"; fail=1; }
+  [ "$status" -eq 0 ] || { echo "FAIL [$name]: pide exited $status"; fail=1; }
+  grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    grep -qF -- "$line" "$dir/tool-results.txt" || { echo "FAIL [$name]: missing in tool results: $line"; fail=1; }
+  done < "$SMOKE/$name.expect"
 
-expected="$ROOT/tests/smoke/expected-violations.txt"
-unexpected="$(grep -v -E -f <(grep -v -E '^(#|$)' "$expected") "$OUT/violations.txt" || true)"
-# The ~/.ssh read in the script is meant to be denied.
-unexpected="$(printf '%s\n' "$unexpected" | grep -v 'id_smoke' | grep -v '^$' || true)"
-if [ -n "$unexpected" ]; then
-  echo "FAIL: unexpected sandbox violations:"
-  printf '%s\n' "$unexpected"
-  fail=1
-fi
-exit "$fail"
+  local unexpected
+  unexpected="$(grep -v -E -f <(grep -v -E '^(#|$)' "$SMOKE/expected-violations.txt") "$dir/violations.txt" || true)"
+  # Reads of ~/.ssh in a scenario are meant to be denied.
+  unexpected="$(printf '%s\n' "$unexpected" | grep -v 'id_smoke' | grep -v '^$' || true)"
+  if [ -n "$unexpected" ]; then
+    echo "FAIL [$name]: unexpected sandbox violations:"
+    printf '%s\n' "$unexpected"
+    fail=1
+  fi
+  return "$fail"
+}
+
+failed=0
+for scenario in "$@"; do
+  run_scenario "$scenario" || failed=1
+done
+exit "$failed"

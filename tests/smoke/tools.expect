@@ -1,0 +1,5 @@
+from-bash
+smoke-ok
+All checks passed!
+ssh-denied
+Successfully wrote to smoke.py

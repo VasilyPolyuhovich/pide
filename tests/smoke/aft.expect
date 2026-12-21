@@ -1,0 +1,4 @@
+"undefined_py_name" is not defined
+Cannot find name 'undefinedTsName'.
+def mul(a: int, b: int) -> int
+Denied by policy: 'bash' (rule 'sudo *')
