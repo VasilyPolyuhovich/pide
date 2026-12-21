@@ -27,11 +27,15 @@ restore() {
 trap restore EXIT
 
 cat > "$AGENT/models.json" << JSON
-{"providers": {"mock": {"baseUrl": "http://127.0.0.1:$PORT/v1", "api": "openai-completions",
+{"providers": {"mock": {"baseUrl": "http://localtest.me:$PORT/v1", "api": "openai-completions",
   "apiKey": "mock-key", "models": [{"id": "mock-model"}]}}}
 JSON
 jq '.defaultProvider = "mock" | .defaultModel = "mock-model"' "$OUT/backup/settings.json" > "$AGENT/settings.json"
-echo "127.0.0.1:$PORT" > "$AGENT/model-hosts"
+# The model is reached by a name, as RunPod is: srt puts 127.0.0.1 in
+# NO_PROXY, so a literal loopback URL would go direct (and be denied).
+# localtest.me resolves to 127.0.0.1; the proxy allows that only because the
+# IP literal on this port is allow-listed too (srt resolved-address check).
+printf '%s\n' "localtest.me:$PORT" "127.0.0.1:$PORT" > "$AGENT/model-hosts"
 
 /usr/bin/python3 "$ROOT/tests/smoke/mock_llm.py" "$PORT" "$ROOT/tests/smoke/script.json" "$OUT/requests.jsonl" &
 MOCK_PID=$!
