@@ -1,0 +1,15 @@
+{
+  "name": "pide-extensions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "pide's own Pi extensions: command audit log and API-key scrub for agent shell commands",
+  "type": "module",
+  "license": "MIT",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./src/audit-log.ts", "./src/env-scrub.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}

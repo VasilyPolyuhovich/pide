@@ -1,0 +1,17 @@
+#!/bin/bash
+# Post-run check for the audit scenario: the audit-log extension recorded the
+# three agent commands with their outcome, privately, and in the unified log.
+# Args: <scenario-out-dir> <log-start-time>
+set -euo pipefail
+dir="$HOME/.pide/state/audit"
+# shellcheck disable=SC2012  # file names are session UUIDs
+f="$(/bin/ls -t "$dir"/*.jsonl | head -1)"
+echo "--- audit file $f"
+cat "$f"
+[ "$(stat -f '%Lp' "$f")" = 600 ] || { echo "FAIL: audit file is not 0600"; exit 1; }
+jq -e 'select(.command == "sudo -n true" and .decision == "blocked")' "$f" > /dev/null || { echo "FAIL: blocked sudo not recorded"; exit 1; }
+jq -e 'select((.command | startswith("echo audited-command-ran")) and .exitCode == 3)' "$f" > /dev/null || { echo "FAIL: exit code 3 not recorded"; exit 1; }
+if grep -q 'sk-smoke-must-not-leak' "$f"; then echo "FAIL: key value in audit log"; exit 1; fi
+/usr/bin/log show --start "$2" --style compact --predicate 'eventMessage CONTAINS "audited-command-ran"' 2> /dev/null |
+  grep -q 'audited-command-ran' || { echo "FAIL: no pide-audit record in the unified log"; exit 1; }
+echo "audit check passed"

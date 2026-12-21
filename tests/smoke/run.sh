@@ -5,7 +5,9 @@
 #
 # For each scenario, tests/smoke/mock_llm.py replays tests/smoke/<scenario>.json
 # against the real `pide --print` in a fresh workspace (seeded from
-# tests/smoke/fixtures/<scenario>/ when present). A scenario passes when Pi
+# tests/smoke/fixtures/<scenario>/ when present). An executable
+# <scenario>.check runs afterwards for checks outside the tool results.
+# A scenario passes when Pi
 # exits 0 with the final answer, every line of <scenario>.expect appears in
 # the tool results Pi sent back, and no Seatbelt violation outside
 # tests/smoke/expected-violations.txt was logged. Agent config is restored.
@@ -29,6 +31,10 @@ restore() {
   cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$OUT/backup/model-hosts" "$AGENT/"
 }
 trap restore EXIT
+
+# A fake provider key in Pi's environment: no tool result may contain it
+# (pide-extensions env-scrub removes it from agent commands).
+export PIDE_RUNPOD_API_KEY="sk-smoke-must-not-leak"
 
 # The model is reached by a name, as RunPod is: srt puts 127.0.0.1 in
 # NO_PROXY, so a literal loopback URL would go direct (and be denied).
@@ -77,6 +83,14 @@ run_scenario() {
     [ -n "$line" ] || continue
     grep -qF -- "$line" "$dir/tool-results.txt" || { echo "FAIL [$name]: missing in tool results: $line"; fail=1; }
   done < "$SMOKE/$name.expect"
+
+  if grep -q "$PIDE_RUNPOD_API_KEY" "$dir/tool-results.txt"; then
+    echo "FAIL [$name]: the provider key reached a tool result"
+    fail=1
+  fi
+  if [ -x "$SMOKE/$name.check" ]; then
+    "$SMOKE/$name.check" "$dir" "$start" || { echo "FAIL [$name]: $name.check"; fail=1; }
+  fi
 
   local unexpected
   unexpected="$(grep -v -E -f <(grep -v -E '^(#|$)' "$SMOKE/expected-violations.txt") "$dir/violations.txt" || true)"

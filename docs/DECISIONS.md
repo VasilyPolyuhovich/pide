@@ -116,7 +116,7 @@ Decision 2026-12-21 (user): credential masking (spike S2) is deferred to the end
 - Stored as Keychain generic passwords `pide.<provider>`; `pide keys` adds, rotates and removes them.
 - `pide` reads them at launch (outside the sandbox) and exports `PIDE_<PROVIDER>_API_KEY` into the environment of `srt` and Pi; never into argv or a file.
 - `models.json` uses `"apiKey": "$PIDE_RUNPOD_API_KEY"`.
-- Residual risk, documented: any command inside the sandbox can read the key from its environment. It can only send it to allow-listed hosts (exact model host, package registries). M5 adds a bash spawn hook (Pi `examples/extensions/bash-spawn-hook.ts`) that removes `PIDE_*` from commands the agent runs; that narrows, not closes, the gap.
+- Residual risk, documented: any command inside the sandbox can read the key from its environment. It can only send it to allow-listed hosts (exact model host, package registries). `pide-extensions/env-scrub` (done 2026-12-21) overrides the bash tool with a spawn hook (Pi `createBashTool` + `spawnHook`) that removes `PIDE_*_API_KEY` from every command the agent runs; the smoke run checks that a fake key never reaches a tool result. That narrows, not closes, the gap: Pi's own process still holds the key.
 - Later improvement (M10): srt `credentials.envVars` with `mode: "mask"` + `network.tlsTerminate` (experimental), so the sandbox sees only a sentinel and the proxy substitutes the real value on requests to the model host.
 
 ---

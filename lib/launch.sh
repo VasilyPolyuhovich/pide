@@ -142,6 +142,7 @@ pide_prepare() {
   export AFT_CACHE_DIR="$pide_home/cache/aft"
   export AFT_STORAGE_DIR="$pide_home/state/aft"
   export REMEMBER_GLOBAL_DIR="$pide_home/state/memory"
+  export PIDE_AUDIT_DIR="$pide_home/state/audit"
   export XDG_CONFIG_HOME="$pide_home/config"
   pide_load_keys
 }

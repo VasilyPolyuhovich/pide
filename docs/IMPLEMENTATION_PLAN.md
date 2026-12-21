@@ -161,8 +161,8 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 - [ ] `lsp.auto_install: false`, semantic search off, `disabled_tools: ["bash"]`, GitHub shim off, `remote_exec.enabled: false`
 - [ ] CI test on fixtures: symbol edit in Python and TS → diagnostics from pinned pyright / TS LS; TS 7 fixture → native LSP; zero network violations
 
-### Task 3.6: Keychain (`lib/keychain.sh`, `pide keys`)
-- [ ] Tests (shim for `security`): `set` reads with echo off and calls `add-generic-password -U -s pide.<p> -a "$USER" -w`; `list` shows names only; `rm` deletes; installer prompt is skippable, `--yes` skips it
+### Task 3.6: Keychain (`lib/keys.sh`, `pide keys`) — done (list/set/rm, unit tests with a fake `security`)
+- [x] Tests (shim for `security`): `set` reads with echo off and calls `add-generic-password -U -s pide.<p> -a "$USER" -w`; `list` shows names only; `rm` deletes; installer prompt is skippable, `--yes` skips it
 
 ---
 
@@ -170,9 +170,11 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 
 ### Task 4.0: Zero-violation feature run (pulled forward from M8)
 Catches the class of gap behind Task 1.8: a feature that needs a write or a host the sandbox denies.
-- [ ] Minimal mock LLM (Task 8.1) reachable from the sandbox (spike S8)
-- [ ] Scripted session exercises `/plan` (draft saved), a subagent in a worktree, a permission ask, a memory save, an AFT edit, `npm`/`uv` commands
-- [ ] CI fails on any srt violation in that run, unless listed in `tests/smoke/expected-violations.txt` with a reason
+- [x] Minimal mock LLM (`tests/smoke/mock_llm.py`) reached through the srt proxy by name (`localtest.me` + IP literal allow-listed; S8)
+- [x] Scenarios `tools` (bash, write, npm, uv, python, ruff, `~/.ssh` denied), `aft` (symbol edits in Python/TS with inline pyright/TS diagnostics, outline, `sudo` denied by policy), `audit` (key scrub, audit records)
+- [x] CI fails on any Seatbelt violation not listed in `tests/smoke/expected-violations.txt` with a reason
+- [ ] Still to cover: `/plan` draft, a subagent in a worktree, a memory save
+- Found and fixed: Pi's lock files in the agent dir (sessions could not start), Python bytecode into the read-only toolchain, AFT diagnostics off by default, AFT `disabled_tools` replacing its default
 
 ### Task 4.1: Default permission policy
 **Files:** `config/permissions/config.json`, `templates/project-permissions.json`
@@ -195,7 +197,7 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 **Files:** `extensions/package.json` (`"private": true`, `keywords: ["pi-package"]`, `pi.extensions`, `pi.skills: ["../skills"]`, peers `@earendil-works/pi-coding-agent: "*"`, `typebox: "*"`), `tsconfig.json`, `vitest.config.ts`
 - [ ] `npm test` runs in CI; Pi loads the package without warnings (CI)
 
-### Task 5.2: `audit-log` (TDD)
+### Task 5.2: `audit-log` — first cut done (`extensions/src/audit-log.ts`, checked by the smoke `audit` scenario; vitest unit tests still to add)
 - [ ] Unit tests: each `bash` tool call and `!` command → JSONL `{ts, session, cwd, command, decision, exitCode, durationMs}` in `~/.pide/state/audit/<session>.jsonl` (0600); size rotation; never writes env values; each record also goes to `logger -t pide-audit`
 - [ ] CI test: records present in both places
 
@@ -226,7 +228,7 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ## M7 — Doctor, uninstall, idempotency
 
-### Task 7.1: `pide doctor`
+### Task 7.1: `pide doctor` — first cut done (`lib/doctor.sh`; R1, R2, R3, R4 live probe, R8, keys, endpoint; runs in CI)
 - [ ] Checks, each naming its requirement: R1 versions vs lockfiles and LSP servers runnable; R2 AFT binary version + effective config has no auto-install; R3 policy loaded; R4 srt present + live probe (`cat ~/.ssh/...` denied) (+ masking active after M10); R5 markdownlint/prettier; R6 memory dirs; R7 skills discovered; R8 subagents/plan/todo loaded; R9 own extensions loaded; Keychain item names
 - [ ] Test: shims break each check in turn → non-zero exit naming the requirement
 - [ ] `pide versions`: prints the combined table from `mise.lock`, `package-lock.json` and `.python-version` (name, locked version, installed version); doctor reuses it for the R1 check
