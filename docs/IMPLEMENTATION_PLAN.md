@@ -57,12 +57,14 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 **Files:** `toolchain/mise.toml`, `toolchain/package.json` (Pi 1.10.0, srt 0.0.84 only), lockfiles
 - [x] `mise lock --platform macos-arm64,macos-x64`, `npm install --package-lock-only`; commit both lockfiles (mise bootstrap pinned by SHA-256 in `toolchain/mise-bootstrap.env`)
 - [x] On the CI runner (via `tests/ci/run.sh`): `tests/ci/install-skeleton.sh` runs `mise install --locked` and `npm ci --ignore-scripts` in `~/.pide/toolchain`
-- **Acceptance:** `pi --version` = 1.10.0, `srt --version` = 0.0.84 in the CI job log
+- **Acceptance:** ✅ `pi --version` = 1.10.0, `srt --version` = 0.0.84 in the CI job log (macos-15, macos-26; PR #3)
 
 ### Task 1.2: Base sandbox policy
 **Files:** `config/sandbox/base.json`, `config/profiles/default.json`, `lib/sandbox.sh` (merge with `jq`)
-- [ ] Content from DECISIONS §4.1–4.2
-- [ ] Unit test `tests/bats/sandbox_merge.bats`: merged default contains every read-deny, write-deny and read-only path from §4.1; no wildcard model host; profiles can only tighten the base (a profile that removes a deny fails the merge)
+- [x] Content from DECISIONS §4.1–4.2. Agent-config dirs are write-denied both as `**/<dir>` and `**/<dir>/**`, so they cannot be renamed away either
+- [x] Profile format: `network` mode (`default` = registries + model hosts, `model`, `none`) plus optional `extraDenyRead` / `extraDenyWrite`; any other key fails the render. `relaxed` (open network) is deferred to M4: srt documents a bare `*` only for `deniedDomains`, so open network needs checking first
+- [x] CI: `tests/ci/srt-smoke.sh` runs a command under the rendered default policy
+- [x] Unit test `tests/bats/sandbox_merge.bats`: merged default contains every read-deny, write-deny and read-only path from §4.1; no wildcard model host; profiles can only tighten the base (a profile that removes a deny fails the merge)
 
 ### Task 1.3: Minimal `pide` launcher
 **Files:** `bin/pide`
@@ -75,7 +77,7 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 - [ ] Each case runs directly **and** from a grandchild (`node -e` → `python3 -c`):
   - read `~/.ssh/id_test`, `~/.pi/agent/auth.json`, `./.env`, `./x.pem` → denied
   - write `~/outside.txt` → denied; write `./ok.txt` → allowed
-  - write `.git/hooks/pre-commit`, `.pi/settings.json`, `.agents/skills/x/SKILL.md`, `.cortexkit/aft.jsonc`, `~/.pide/agent/settings.json`, `~/.pide/toolchain/node_modules/x` → denied
+  - write `.git/hooks/pre-commit`, `.husky/pre-commit`, `.envrc`, `.pre-commit-config.yaml`, `.pi/settings.json`, `.agents/skills/x/SKILL.md`, `.cortexkit/aft.jsonc`, `~/.pide/agent/settings.json`, `~/.pide/toolchain/node_modules/x` → denied
   - `curl https://example.com` → blocked; `curl` to an allowed host → allowed; host resolving to `127.0.0.1` / `192.168.x` → blocked
   - `security find-generic-password -s pide.runpod` → fails
 - **Acceptance:** all green on the CI runner; this file becomes a blocking CI job
