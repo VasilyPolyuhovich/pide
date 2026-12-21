@@ -43,6 +43,7 @@ export MISE_YES=1
 (cd "$REPO/toolchain" && "$TOOLCHAIN/bin/mise" install --locked)
 node_bin="$(cd "$REPO/toolchain" && "$TOOLCHAIN/bin/mise" where node)/bin"
 export PATH="$node_bin:$PATH"
+ln -sfn "$node_bin/node" "$TOOLCHAIN/bin/node"
 
 # 3. npm packages from package-lock.json; lifecycle scripts never run.
 cp "$REPO/toolchain/package.json" "$REPO/toolchain/package-lock.json" "$TOOLCHAIN/"

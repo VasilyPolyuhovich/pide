@@ -68,9 +68,11 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 
 ### Task 1.3: Minimal `pide` launcher
 **Files:** `bin/pide`
-- [ ] Sets `PI_CODING_AGENT_DIR`, `PI_OFFLINE=1`, cache env vars (DECISIONS C10), `REMEMBER_GLOBAL_DIR`, `AFT_*`; builds the srt settings file in `$TMPDIR` (mode 0600); `exec srt --settings … -- pi "$@"`
-- [ ] Refuses to start when `srt` is missing (no unsandboxed fallback)
-- [ ] Unit tests with PATH shims: argv correct; key never in argv; settings file removed on exit
+- [x] Sets `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` (`~/.pide/state/sessions`, because the agent dir is read-only), `PI_OFFLINE=1`, cache env vars (DECISIONS C10), `REMEMBER_GLOBAL_DIR`, `AFT_*`; builds the srt settings file in `$TMPDIR` (mode 0600); runs `srt --settings … -- pi "$@"` in the foreground, not `exec`, so an EXIT trap removes the settings file. The `--` is required: srt's own `-c`, `-s`, `-d` would otherwise take Pi's flags (`pi -c`)
+- [x] Model hosts from `~/.pide/agent/model-hosts` (one per line); writable state/cache dirs are created before the sandbox starts
+- [x] Refuses to start when `srt` is missing (no unsandboxed fallback)
+- [x] Unit tests (`tests/bats/pide_launcher.bats`, fake toolchain): argv correct; key never in argv; settings file 0600 and removed on exit and on failure; umask unchanged; profile name validated
+- [x] CI: `bin/pide --version` runs the real Pi inside srt
 
 ### Task 1.4: Escape tests (acceptance #4)
 **Files:** `tests/sandbox/escape.bats` (CI only), helper `tests/sandbox/run-in-pide.sh` (runs a command through the same srt settings `pide` uses)
@@ -90,7 +92,7 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 - **Fallback:** if masking fails, switch to env + spawn-hook scrub and record it in DECISIONS §9
 
 ### Task 1.6: Interactive TUI (S1), unified-log audit (S7), AFT daemon isolation (S10)
-- [ ] CI (automated): `logger -t pide-audit test` from inside is visible with `log show`; a unix-socket connect to a host-side AFT daemon fails; Pi starts under a pty (`script -q`) inside srt, renders, and exits on `/quit`
+- [ ] CI (automated): Pi works with a read-only agent dir (it must not need to write `~/.pide/agent` during a session; if it does, list the paths and decide per path); `logger -t pide-audit test` from inside is visible with `log show`; a unix-socket connect to a host-side AFT daemon fails; Pi starts under a pty (`script -q`) inside srt, renders, and exits on `/quit`
 - [ ] Deferred manual checklist (`docs/TESTING.md`, see Task 0.2 revisit): TUI resize, fullscreen, `/tree`
 
 ### Task 1.7: CI from day one
