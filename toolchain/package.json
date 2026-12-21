@@ -1,0 +1,13 @@
+{
+  "name": "pide-toolchain",
+  "private": true,
+  "description": "Pinned npm toolchain for pide. Installed with `npm ci --ignore-scripts`; never published.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.5.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.84",
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  }
+}

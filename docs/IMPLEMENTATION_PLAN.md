@@ -55,8 +55,8 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 
 ### Task 1.1: Minimal toolchain on the CI runner
 **Files:** `toolchain/mise.toml`, `toolchain/package.json` (Pi 1.10.0, srt 0.0.84 only), lockfiles
-- [ ] `mise lock`, `npm install --package-lock-only`; commit both lockfiles
-- [ ] On the CI runner (via `tests/ci/run.sh`): `mise install --locked`; `npm ci --ignore-scripts --prefix ~/.pide/toolchain`
+- [x] `mise lock --platform macos-arm64,macos-x64`, `npm install --package-lock-only`; commit both lockfiles (mise bootstrap pinned by SHA-256 in `toolchain/mise-bootstrap.env`)
+- [x] On the CI runner (via `tests/ci/run.sh`): `tests/ci/install-skeleton.sh` runs `mise install --locked` and `npm ci --ignore-scripts` in `~/.pide/toolchain`
 - **Acceptance:** `pi --version` = 1.10.0, `srt --version` = 0.0.84 in the CI job log
 
 ### Task 1.2: Base sandbox policy
