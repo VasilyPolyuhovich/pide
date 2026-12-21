@@ -98,7 +98,7 @@ pide (bash, outside the sandbox, short-lived)
 | Write allowed | workspace (cwd), `$TMPDIR`, `~/.pide/state/{sessions,memory,audit,aft}`, `~/.pide/cache/{npm,uv,aft}` (caches separate from the user's host caches), `~/.pide/worktrees` |
 | Write denied (inside allowed paths) | `**/.pi/**`, `**/.agents/skills/**`, `**/.cortexkit/**`, `**/.vscode/**`; files that run code on the host without the user running project code: `hooks/` and `config` anywhere under `.git/` (submodules in `.git/modules`, worktree `config.worktree`; `.git/hooks` and `.git/config` are also srt mandatory denies, kept explicit in case srt's list changes), `core.hooksPath` dirs `.husky/` and `.githooks/`, direnv `.envrc`, `.pre-commit-config.*`, every lefthook config name (`lefthook.*`, `lefthook-local.*`, dot-prefixed and `.config/` variants); other srt mandatory denies (`.gitconfig`, `.gitmodules`, shell rc files, `.mcp.json`). Loopback, link-local and metadata addresses are in srt's built-in denied set, so `deniedResolvedAddresses` lists only private ranges |
 | Limit | This is a denylist of files that run without the user running project code. It cannot be complete: the workspace must stay writable (TASK §3), so anything the user later runs (Makefile, `package.json` scripts, tests) is agent-written code. Review the diff before running project code or committing |
-| Read-only | `~/.pide/agent` (settings, models, extensions config), `~/.pide/toolchain` (mise, Node, Pi, packages, srt itself), `~/.config/cortexkit/aft.jsonc` |
+| Read-only | `~/.pide/agent` (settings, models, extensions config; not in `allowWrite`, except `trust.json.lock`, which Pi creates even to read trust decisions), `~/.pide/toolchain` (mise, Node, Pi, packages, srt itself), `~/.config/cortexkit/aft.jsonc` |
 
 Rule: **anything that changes the agent's own configuration or instructions for future sessions is not writable from inside the sandbox.** Persistent policy changes go through `pide policy …`, which runs outside the sandbox.
 
@@ -111,10 +111,13 @@ Rule: **anything that changes the agent's own configuration or instructions for 
 
 ### 4.3 Secrets
 
+Decision 2026-12-21 (user): credential masking (spike S2) is deferred to the end of the plan as an improvement. Until then:
+
 - Stored as Keychain generic passwords `pide.<provider>`; `pide keys` adds, rotates and removes them.
-- `pide` exports the real value only into `srt`'s own environment; `srt` `credentials.envVars` with `mode: "mask"` gives the sandbox a sentinel, and the proxy substitutes the real value only on requests to the model host over a verified upstream TLS connection.
-- `models.json` uses `"apiKey": "$PIDE_RUNPOD_API_KEY"`; Pi sends the sentinel, srt replaces it.
-- Fallback if masking fails spike S2 (it is marked experimental): plain env var + bash spawn-hook scrub (Pi `examples/extensions/bash-spawn-hook.ts`) + exact-host allowlist. That is weaker and documented as such.
+- `pide` reads them at launch (outside the sandbox) and exports `PIDE_<PROVIDER>_API_KEY` into the environment of `srt` and Pi; never into argv or a file.
+- `models.json` uses `"apiKey": "$PIDE_RUNPOD_API_KEY"`.
+- Residual risk, documented: any command inside the sandbox can read the key from its environment. It can only send it to allow-listed hosts (exact model host, package registries). M5 adds a bash spawn hook (Pi `examples/extensions/bash-spawn-hook.ts`) that removes `PIDE_*` from commands the agent runs; that narrows, not closes, the gap.
+- Later improvement (M10): srt `credentials.envVars` with `mode: "mask"` + `network.tlsTerminate` (experimental), so the sandbox sees only a sentinel and the proxy substitutes the real value on requests to the model host.
 
 ---
 
@@ -199,7 +202,7 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 | ID | Question | Pass criterion | Fallback |
 |---|---|---|---|
 | S1 | Interactive Pi TUI under `srt` (TTY, resize, fullscreen) | Usable session, no violations from normal use | `allowPty`; else `tuiMode: regular` |
-| S2 | Credential masking + `tlsTerminate` for Pi → vLLM, including long SSE streams | Streamed answer; sentinel only, visible in `env` | Env var + spawn-hook scrub (§4.3) |
+| S2 | Credential masking + `tlsTerminate` for Pi → vLLM, including long SSE streams. **Deferred to M10** (user, 2026-12-21) | Streamed answer; sentinel only, visible in `env` | Env var + spawn-hook scrub (§4.3), the current design |
 | S3 | AFT with hardened config under `srt`: npm binary, no downloads, diagnostics from pinned pyright / TS LS / TS 7 native | Post-edit diagnostics in a fixture, zero network violations | supi-code-intelligence |
 | S4 | Pi loads packages as local paths from the shared lockfile tree (single `pi-coding-agent` copy, no duplicate-host warnings) | Clean `pi list`, all resources load | Pi-managed `npm:` installs + lockfile snapshot verified by doctor |
 | S5 | permission-system path rules see AFT argument shapes (`edits[]`, multi-file) | Denied path blocked at the inner layer | Outer layer still blocks; document the gap |
@@ -210,6 +213,15 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 | S10 | An AFT daemon started outside the sandbox is not reachable from inside (unix sockets denied) | Connection refused, AFT runs standalone | `AFT_STORAGE_DIR` isolation + document |
 
 ---
+
+### Findings from CI (2026-12-21)
+
+| Spike | Finding | Decision |
+|---|---|---|
+| S1 | Pi TUI crashed with `setRawMode EPERM` inside srt | `allowPty: true` in the base policy. Risk checked: a sandboxed process cannot `TIOCSTI` into its terminal (runtime test), so it cannot type into the user's shell after `pide` exits. Residual: read/write/ioctl on the user's `/dev/ttys*` |
+| S1 | Pi takes `~/.pide/agent/trust.json.lock` even to read trust decisions | Only that path is writable in the agent dir; every policy file there is write-denied explicitly |
+| S7 | `logger -t pide-audit` from inside the sandbox reaches the unified log | Audit mirror works as designed |
+| S10 | A unix socket served outside the sandbox cannot be reached from inside | AFT runs its own process per session inside the sandbox |
 
 ## 10. Sources
 

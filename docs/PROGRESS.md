@@ -15,7 +15,7 @@ Update this file in the same commit as the work it tracks.
 |---|---|---|---|
 | P0 | Research, decisions, self-review | ✅ | rev. 2; 13 corrections (DECISIONS §8) |
 | M0 | Bootstrap + CI test harness | ✅ | PR #2; harness green on macOS 15.8.3 and 26.7.3. Tart deferred (revisit before M6) |
-| M1 | Walking skeleton: sandbox, masking, integrity | 🟨 | Spikes S1, S2, S7, S10 |
+| M1 | Walking skeleton: sandbox, keys, integrity | 🟨 | Spikes S1, S7, S10; one PR (#6) |
 | M2 | Installer core | ⬜ | |
 | M3 | Toolchain, Pi, packages | ⬜ | Spikes S3, S4, S9 |
 | M4 | Guardrails | ⬜ | Spikes S5, S6 |
@@ -24,6 +24,7 @@ Update this file in the same commit as the work it tracks.
 | M7 | Doctor, uninstall, idempotency | ⬜ | |
 | M8 | Smoke tests + full CI | ⬜ | Spike S8 |
 | M9 | Docs + final acceptance | ⬜ | |
+| M10 | Improvements after acceptance | ⬜ | Credential masking (S2) |
 
 ## Spikes
 
@@ -36,7 +37,7 @@ Update this file in the same commit as the work it tracks.
 | — | TS 7 vs typescript-language-server | ✅ | TS 7 has no `tsserver.js`; AFT uses native `tsc --lsp` (AFT config.md) |
 | — | Memory package paths | ✅ | pi-remember: `REMEMBER_GLOBAL_DIR` needed (hard-coded `~/.pi/agent/memory`) |
 | S1 | Interactive TUI under srt | ⬜ | |
-| S2 | Credential masking + SSE streams | ⬜ | |
+| S2 | Credential masking + SSE streams | ⏸ | Deferred to M10 (user, 2026-12-21) |
 | S3 | AFT hardened, no downloads, diagnostics | ⬜ | |
 | S4 | Local-path packages from shared lock tree | ⬜ | |
 | S5 | Permission path rules vs AFT args | ⬜ | |
@@ -80,3 +81,5 @@ Update this file in the same commit as the work it tracks.
 | 2026-12-21 | M0 done: develop/feature-PR git flow, CI harness green on both runners (PR #2) |
 | 2026-12-21 | M1 Task 1.1 done (PR #3): toolchain lockfiles, pinned mise bootstrap, versions verified in CI. Task 1.2: base sandbox policy + renderer, 14 unit tests |
 | 2026-12-21 | Task 1.2 merged (#4) incl. two security-review fixes (host auto-exec files). Task 1.3: `bin/pide` launcher, 13 unit tests |
+| 2026-12-21 | Task 1.3 merged (#5). Task 1.4: 24 escape tests green on macos-15/26. User decisions: S2 masking deferred to M10; one PR per milestone |
+| 2026-12-21 | Fast track to a testable MVP (user: too slow). `install.sh` (dry-run, uninstall, prompts), full locked toolchain (Python, uv, ruff, rg, fd, LSPs, Pi packages), permission + AFT configs, keys only for configured providers, README quick start |

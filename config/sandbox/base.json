@@ -1,5 +1,6 @@
 {
   "_comment": "Base sandbox policy (DECISIONS.md 4.1-4.2). Rendered into srt settings by lib/sandbox.sh. Profiles cannot loosen it. $TMPDIR is replaced at render time.",
+  "allowPty": true,
   "filesystem": {
     "denyRead": [
       "~/.ssh",
@@ -29,7 +30,8 @@
       "~/.pide/cache/npm",
       "~/.pide/cache/uv",
       "~/.pide/cache/aft",
-      "~/.pide/worktrees"
+      "~/.pide/worktrees",
+      "~/.pide/agent/trust.json.lock"
     ],
     "denyWrite": [
       "**/.pi",
@@ -58,8 +60,17 @@
       "**/.lefthook.*",
       "**/.lefthook-local.*",
       "**/.config/lefthook*",
-      "~/.pide/agent",
+      "~/.pide/agent/settings.json",
+      "~/.pide/agent/models.json",
+      "~/.pide/agent/model-hosts",
+      "~/.pide/agent/providers",
+      "~/.pide/agent/trust.json",
+      "~/.pide/agent/auth.json",
+      "~/.pide/agent/extensions",
+      "~/.pide/agent/extensions/**",
       "~/.pide/toolchain",
+      "~/.pide/share",
+      "~/.pide/config",
       "~/.config/cortexkit/aft.jsonc"
     ]
   },

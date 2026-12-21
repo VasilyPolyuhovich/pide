@@ -25,6 +25,19 @@ exit "\${FAKE_SRT_EXIT:-0}"
 FAKE
   chmod +x "$HOME"/.pide/toolchain/node_modules/.bin/* "$HOME/.pide/toolchain/bin/node"
   echo "llm.example.com" > "$HOME/.pide/agent/model-hosts"
+  printf 'runpod\nanthropic\nopenai\n' > "$HOME/.pide/agent/providers"
+  # Fake Keychain: items are files in $TMP/keychain/<service>. Always first in
+  # PATH so the developer's real Keychain is never read by these tests.
+  mkdir -p "$TMP/bin" "$TMP/keychain"
+  cat > "$TMP/bin/security" <<FAKE
+#!/bin/bash
+[ "\$1" = find-generic-password ] && [ "\$2" = -s ] && [ "\$4" = -w ] || exit 2
+f="$TMP/keychain/\$3"
+[ -f "\$f" ] || { echo "security: The specified item could not be found in the keychain." >&2; exit 44; }
+cat "\$f"
+FAKE
+  chmod +x "$TMP/bin/security"
+  export PATH="$TMP/bin:$PATH"
 }
 
 teardown() {
@@ -92,6 +105,7 @@ teardown() {
   grep -qx "AFT_CACHE_DIR=$HOME/.pide/cache/aft" "$REC/env"
   grep -qx "AFT_STORAGE_DIR=$HOME/.pide/state/aft" "$REC/env"
   grep -qx "REMEMBER_GLOBAL_DIR=$HOME/.pide/state/memory" "$REC/env"
+  grep -qx "XDG_CONFIG_HOME=$HOME/.pide/config" "$REC/env"
 }
 
 @test "writable state and cache dirs exist before the sandbox starts" {
@@ -126,4 +140,46 @@ teardown() {
   umask 022
   run "$ROOT/bin/pide"
   [ "$(cat "$REC/umask")" = "0022" ]
+}
+
+@test "a Keychain key is exported to srt's environment" {
+  echo sk-runpod-123 > "$TMP/keychain/pide.runpod"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_RUNPOD_API_KEY=sk-runpod-123' "$REC/env"
+}
+
+@test "a missing Keychain item is skipped, not an error" {
+  echo sk-ant-1 > "$TMP/keychain/pide.anthropic"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_ANTHROPIC_API_KEY=sk-ant-1' "$REC/env"
+  run ! grep -q '^PIDE_RUNPOD_API_KEY=' "$REC/env"
+  run ! grep -q '^PIDE_OPENAI_API_KEY=' "$REC/env"
+}
+
+@test "a Keychain key is in neither argv nor the settings file" {
+  echo sk-openai-xyz > "$TMP/keychain/pide.openai"
+  run "$ROOT/bin/pide" --print hi
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_OPENAI_API_KEY=sk-openai-xyz' "$REC/env"
+  run ! grep -q sk-openai-xyz "$REC/argv" "$REC/settings.json"
+}
+
+@test "only keys of configured providers are loaded" {
+  printf 'runpod\n' > "$HOME/.pide/agent/providers"
+  echo sk-runpod-1 > "$TMP/keychain/pide.runpod"
+  echo sk-openai-1 > "$TMP/keychain/pide.openai"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  grep -qx 'PIDE_RUNPOD_API_KEY=sk-runpod-1' "$REC/env"
+  run ! grep -q '^PIDE_OPENAI_API_KEY=' "$REC/env"
+}
+
+@test "an unknown provider name is ignored" {
+  # shellcheck disable=SC2016  # literal $(...) on purpose: it must never run
+  printf 'evil$(touch %s/pwned)\n' "$TMP" > "$HOME/.pide/agent/providers"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMP/pwned" ]
 }

@@ -1,0 +1,256 @@
+#!/bin/bash
+# pide installer: turns this Mac into a sandboxed Pi coding-agent workstation.
+#
+#   ./install.sh [--dry-run] [--yes] [--model-host HOST] [--model-id ID]
+#   ./install.sh --uninstall [--dry-run] [--yes]
+#
+# Everything goes into ~/.pide plus one link, ~/.local/bin/pide. The user's
+# own Pi config (~/.pi) and ~/.config are never touched, so --uninstall is
+# "remove ~/.pide and the link" (Keychain items only on request).
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")" && pwd)"
+PIDE_HOME="$HOME/.pide"
+SHARE="$PIDE_HOME/share"
+TOOLCHAIN="$PIDE_HOME/toolchain"
+AGENT="$PIDE_HOME/agent"
+LINK_DIR="$HOME/.local/bin"
+NPM_PACKAGES="@cortexkit/aft-pi @gotgenes/pi-permission-system @juicesharp/rpiv-todo @narumitw/pi-plan-mode @seangle/pi-remember pi-subagents"
+
+DRY=0
+YES=0
+UNINSTALL=0
+MODEL_HOST=""
+MODEL_ID=""
+
+say() { printf '==> %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# Run a command, or only print it with --dry-run.
+run() {
+  if [ "$DRY" -eq 1 ]; then
+    printf '    would run: %s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+# Write stdin to a file (mode given), or only name it with --dry-run.
+write_file() {
+  local path="$1" mode="$2"
+  if [ "$DRY" -eq 1 ]; then
+    printf '    would write: %s\n' "$path"
+    cat > /dev/null
+  else
+    mkdir -p "$(dirname "$path")"
+    cat > "$path"
+    chmod "$mode" "$path"
+  fi
+}
+
+usage() {
+  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --yes | -y) YES=1 ;;
+    --uninstall) UNINSTALL=1 ;;
+    --model-host) MODEL_HOST="${2:?--model-host needs a value}"; shift ;;
+    --model-id) MODEL_ID="${2:?--model-id needs a value}"; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *) die "unknown option: $1 (see --help)" ;;
+  esac
+  shift
+done
+
+interactive() { [ "$YES" -eq 0 ] && [ -t 0 ]; }
+
+# Ask until the answer passes the check; an empty answer keeps the default.
+ask() { # ask <prompt> <default> <check-regex>
+  local answer
+  while :; do
+    printf '%s [%s]: ' "$1" "$2" >&2
+    IFS= read -r answer || exit 1
+    answer="${answer:-$2}"
+    if printf '%s' "$answer" | grep -Eq "$3"; then
+      printf '%s' "$answer"
+      return 0
+    fi
+    echo "  not valid, try again" >&2
+  done
+}
+
+# ---------------------------------------------------------------------------
+uninstall() {
+  say "Uninstalling pide"
+  if [ -L "$LINK_DIR/pide" ]; then
+    run rm -f "$LINK_DIR/pide"
+  fi
+  if [ -d "$PIDE_HOME" ]; then
+    run rm -rf "$PIDE_HOME"
+  fi
+  local item
+  for item in pide.runpod pide.anthropic pide.openai; do
+    security find-generic-password -s "$item" > /dev/null 2>&1 || continue
+    if interactive && [ "$(ask "Delete Keychain item $item?" n '^[yYnN]$')" = y ]; then
+      run security delete-generic-password -s "$item" > /dev/null
+    else
+      say "Kept Keychain item $item (remove with: security delete-generic-password -s $item)"
+    fi
+  done
+  say "Done. ~/.pi was not touched."
+}
+
+if [ "$UNINSTALL" -eq 1 ]; then
+  uninstall
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+say "Preflight"
+[ "$(uname -s)" = Darwin ] || die "macOS only"
+[ "$(id -u)" -ne 0 ] || die "do not run as root"
+os_major="$(sw_vers -productVersion | cut -d. -f1)"
+[ "$os_major" -ge 15 ] || die "macOS 15 or later required (found $(sw_vers -productVersion))"
+case "$(uname -m)" in
+  arm64) arch=arm64 ;;
+  x86_64) arch=x64 ;;
+  *) die "unsupported architecture: $(uname -m)" ;;
+esac
+xcode-select -p > /dev/null 2>&1 || die "Xcode Command Line Tools missing: run xcode-select --install"
+command -v jq > /dev/null || die "jq missing (ships with macOS 15)"
+[ "$DRY" -eq 1 ] && say "Dry run: nothing will be changed"
+
+# Model endpoint: flags, then the existing config, then a prompt.
+host_re='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$'
+if [ -z "$MODEL_HOST" ] && [ -f "$AGENT/model-hosts" ]; then
+  MODEL_HOST="$(grep -v '^#' "$AGENT/model-hosts" | head -1 || true)"
+fi
+if [ -z "$MODEL_ID" ] && [ -f "$AGENT/settings.json" ]; then
+  MODEL_ID="$(jq -r '.defaultModel // empty' "$AGENT/settings.json")"
+fi
+if [ -z "$MODEL_HOST" ] && interactive; then
+  MODEL_HOST="$(ask "vLLM host (exact, e.g. abc123-8000.proxy.runpod.net)" "" "$host_re")"
+fi
+if [ -z "$MODEL_ID" ] && interactive; then
+  MODEL_ID="$(ask "Model id served by vLLM" "" '^[^[:space:]]+$')"
+fi
+[ -n "$MODEL_HOST" ] || die "model host needed: --model-host HOST"
+[ -n "$MODEL_ID" ] || die "model id needed: --model-id ID"
+printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an exact host name: $MODEL_HOST"
+
+# ---------------------------------------------------------------------------
+say "Copying pide files to $SHARE"
+run rm -rf "$SHARE"
+run mkdir -p "$SHARE"
+for d in bin lib config toolchain; do
+  run cp -R "$REPO/$d" "$SHARE/$d"
+done
+
+# ---------------------------------------------------------------------------
+say "Installing mise (pinned, checksum verified)"
+# shellcheck source=toolchain/mise-bootstrap.env
+. "$REPO/toolchain/mise-bootstrap.env"
+case "$arch" in
+  arm64) mise_sha="$MISE_SHA256_ARM64" ;;
+  x64) mise_sha="$MISE_SHA256_X64" ;;
+esac
+dl="$PIDE_HOME/cache/downloads"
+tarball="mise-$MISE_VERSION-macos-$arch.tar.gz"
+run mkdir -p "$dl" "$TOOLCHAIN/bin"
+run curl -fsSL --proto '=https' -o "$dl/$tarball" \
+  "https://github.com/jdx/mise/releases/download/$MISE_VERSION/$tarball"
+if [ "$DRY" -eq 0 ]; then
+  echo "$mise_sha  $dl/$tarball" | shasum -a 256 -c - > /dev/null || die "mise checksum mismatch"
+fi
+run tar -xzf "$dl/$tarball" -C "$dl"
+run install -m 0755 "$dl/mise/bin/mise" "$TOOLCHAIN/bin/mise"
+
+export MISE_DATA_DIR="$TOOLCHAIN/mise"
+export MISE_CACHE_DIR="$PIDE_HOME/cache/mise"
+export MISE_STATE_DIR="$PIDE_HOME/state/mise"
+export MISE_CONFIG_DIR="$TOOLCHAIN/mise-config"
+export MISE_TRUSTED_CONFIG_PATHS="$SHARE/toolchain"
+export MISE_YES=1
+
+say "Installing tools from mise.lock (Node, Python, uv, ruff, ripgrep, fd)"
+run sh -c "cd '$SHARE/toolchain' && '$TOOLCHAIN/bin/mise' install --locked"
+for bin in node npm npx python3 uv uvx ruff rg fd; do
+  if [ "$DRY" -eq 1 ]; then
+    printf '    would link: %s\n' "$TOOLCHAIN/bin/$bin"
+  else
+    target="$(cd "$SHARE/toolchain" && "$TOOLCHAIN/bin/mise" which "$bin")"
+    ln -sfn "$target" "$TOOLCHAIN/bin/$bin"
+  fi
+done
+
+say "Installing Pi, srt and Pi packages from package-lock.json (scripts disabled)"
+run cp "$SHARE/toolchain/package.json" "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/"
+run sh -c "cd '$TOOLCHAIN' && PATH='$TOOLCHAIN/bin:/usr/bin:/bin' npm_config_cache='$PIDE_HOME/cache/npm' npm ci --ignore-scripts --no-audit --no-fund --loglevel=error"
+
+# ---------------------------------------------------------------------------
+say "Writing Pi configuration to $AGENT"
+packages_json="$(for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done | jq -R . | jq -s .)"
+jq -n --argjson packages "$packages_json" --arg model "$MODEL_ID" '{
+  packages: $packages,
+  defaultProvider: "runpod",
+  defaultModel: $model,
+  defaultProjectTrust: "never"
+}' | write_file "$AGENT/settings.json" 0644
+
+jq -n --arg host "$MODEL_HOST" --arg model "$MODEL_ID" '{
+  providers: {
+    runpod: {
+      name: "RunPod vLLM",
+      baseUrl: ("https://" + $host + "/v1"),
+      api: "openai-completions",
+      apiKey: "$PIDE_RUNPOD_API_KEY",
+      models: [{ id: $model }]
+    }
+  }
+}' | write_file "$AGENT/models.json" 0644
+
+printf '%s\n' "$MODEL_HOST" | write_file "$AGENT/model-hosts" 0644
+printf 'runpod\n' | write_file "$AGENT/providers" 0644
+write_file "$AGENT/extensions/pi-permission-system/config.json" 0644 < "$REPO/config/permissions/config.json"
+write_file "$PIDE_HOME/config/cortexkit/aft.jsonc" 0644 < "$REPO/config/aft/aft.jsonc"
+
+# ---------------------------------------------------------------------------
+say "Linking $LINK_DIR/pide"
+run mkdir -p "$LINK_DIR"
+run ln -sfn "$SHARE/bin/pide" "$LINK_DIR/pide"
+case ":$PATH:" in
+  *":$LINK_DIR:"*) ;;
+  *) warn "$LINK_DIR is not in PATH; add to your shell rc: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
+esac
+
+# ---------------------------------------------------------------------------
+key_status="present"
+if ! security find-generic-password -s pide.runpod > /dev/null 2>&1; then
+  key_status="missing"
+  if interactive && [ "$DRY" -eq 0 ]; then
+    say "Store the RunPod API key in the Keychain (input is hidden)"
+    # -w as the last option makes security prompt for the value itself, so
+    # the key never appears in argv or shell history.
+    if security add-generic-password -s pide.runpod -a pide -U -w; then
+      key_status="stored"
+    fi
+  fi
+fi
+
+say "Summary"
+cat << EOF
+    pide home:    $PIDE_HOME
+    launcher:     $LINK_DIR/pide
+    model:        $MODEL_ID at https://$MODEL_HOST/v1
+    RunPod key:   $key_status in Keychain (item pide.runpod)
+EOF
+if [ "$key_status" = missing ]; then
+  echo "    add it later: security add-generic-password -s pide.runpod -a pide -U -w"
+fi
+echo "    next:         cd <project> && pide"
+[ "$DRY" -eq 1 ] && say "Dry run finished: nothing was changed"
+exit 0

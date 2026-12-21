@@ -8,6 +8,17 @@
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.84",
-    "@earendil-works/pi-coding-agent": "1.10.0"
+    "@cortexkit/aft-pi": "0.74.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@gotgenes/pi-permission-system": "54.1.0",
+    "@juicesharp/rpiv-todo": "2.16.0",
+    "@narumitw/pi-plan-mode": "0.67.0",
+    "@seangle/pi-remember": "0.6.1",
+    "markdownlint-cli2": "0.25.0",
+    "pi-subagents": "0.90.0",
+    "prettier": "3.10.3",
+    "pyright": "1.1.414",
+    "typescript": "6.0.3",
+    "typescript-language-server": "6.1.0"
   }
 }

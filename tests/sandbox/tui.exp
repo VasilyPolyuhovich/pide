@@ -1,0 +1,35 @@
+#!/usr/bin/expect -f
+# Start the real Pi TUI through pide under a pty, wait for it to draw, then
+# quit. Exit code: Pi's, or 2 (never drew) / 3 (did not quit).
+# "/quit" opens the slash-command menu first, so Enter may only complete it;
+# a second Enter submits, Ctrl+D is Pi's documented exit as a last resort.
+set timeout 30
+set env(TERM) xterm-256color
+log_user 1
+spawn [lindex $argv 0]
+expect {
+  timeout { puts "\nTUI: no output within 30s"; exit 2 }
+  -re {.+} {}
+}
+sleep 5
+send "/quit"
+sleep 1
+send "\r"
+set timeout 5
+expect {
+  eof { lassign [wait] pid spawnid os_error value; exit $value }
+  timeout {}
+}
+send "\r"
+expect {
+  eof { lassign [wait] pid spawnid os_error value; exit $value }
+  timeout {}
+}
+send "\x04"
+set timeout 15
+expect {
+  timeout { puts "\nTUI: did not exit after /quit and Ctrl+D"; exit 3 }
+  eof
+}
+lassign [wait] pid spawnid os_error value
+exit $value

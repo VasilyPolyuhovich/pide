@@ -50,6 +50,7 @@ sandbox_render() {
         error("extraDenyRead/extraDenyWrite must be arrays of strings")
       else . end
     | {
+        allowPty: ($b.allowPty // false),
         filesystem: {
           denyRead: ($b.filesystem.denyRead + $xr),
           allowWrite: [$b.filesystem.allowWrite[] | if . == "$TMPDIR" then $tmpdir else . end],

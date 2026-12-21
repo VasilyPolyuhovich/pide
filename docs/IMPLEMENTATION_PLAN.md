@@ -16,6 +16,7 @@
 - `#!/bin/bash` (system bash 3.2): `set -euo pipefail`, no associative arrays, no `mapfile`; shellcheck clean.
 - Never run the real installer on the host: only `--dry-run` locally; real installs only on GitHub-hosted macOS runners (Tart deferred).
 - One focused commit per task; update `docs/PROGRESS.md` in the same commit.
+- Git flow (user, 2026-12-21): one branch and **one PR per milestone** into `develop`; `main` only via PR from `develop`.
 - A finding that breaks a decision → stop, record it in DECISIONS §9, choose the listed fallback and note it.
 
 ---
@@ -49,7 +50,7 @@ Decision 2026-12-21: no Tart for now. Real installs run only on GitHub-hosted ma
 
 ---
 
-## M1 — Walking skeleton: outer sandbox, masking, integrity (spikes S1, S2, S7, S10)
+## M1 — Walking skeleton: outer sandbox, keys, integrity (spikes S1, S7, S10)
 
 Throwaway-quality install steps are fine here. The tests and the policy files are kept.
 
@@ -84,12 +85,10 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
   - `security find-generic-password -s pide.runpod` → fails
 - **Acceptance:** all green on the CI runner; this file becomes a blocking CI job
 
-### Task 1.5: Credential masking (S2)
-**Files:** `config/pi/models.json.tmpl` (runpod-vllm provider), `tests/sandbox/masking.bats`
-- [ ] Inside: `env | grep PIDE_` shows only the sentinel
-- [ ] Pi completes a streamed request to (a) a mock HTTPS endpoint with a test CA passed through `tlsTerminate.extraCaCertPaths`, (b) the real vLLM endpoint when a key is available
-- [ ] Long stream (> 60 s) is not cut by tunnel idle limits
-- **Fallback:** if masking fails, switch to env + spawn-hook scrub and record it in DECISIONS §9
+### Task 1.5: Keys from Keychain into the environment (masking deferred to M10)
+**Files:** `lib/launch.sh`, `tests/bats/pide_launcher.bats`
+- [ ] `pide` reads `pide.runpod`, `pide.anthropic`, `pide.openai` with `security find-generic-password -s <item> -w` and exports `PIDE_<PROVIDER>_API_KEY`; a missing item is skipped; a value never goes to argv or a file
+- [ ] Unit tests with a fake `security`: present item exported, missing item skipped, key absent from srt argv and from the settings file
 
 ### Task 1.6: Interactive TUI (S1), unified-log audit (S7), AFT daemon isolation (S10)
 - [ ] CI (automated): Pi works with a read-only agent dir (it must not need to write `~/.pide/agent` during a session; if it does, list the paths and decide per path); `logger -t pide-audit test` from inside is visible with `log show`; a unix-socket connect to a host-side AFT daemon fails; Pi starts under a pty (`script -q`) inside srt, renders, and exits on `/quit`
@@ -256,6 +255,12 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 - [ ] `docs/UPDATING.md`: bump flow (mise/npm lock → `check-pins` → `check-reviews` → CI); monthly cadence (Pi ships about weekly)
 - [ ] `README.md`: quick start, profiles, commands
 - [ ] Final run on fresh `macos-15` and `macos-26` runners (plus the deferred manual checklist if a VM was approved at the M6 revisit); tick all 7 acceptance criteria in PROGRESS
+
+---
+
+## M10 — Improvements after acceptance
+
+- [ ] Credential masking (spike S2): srt `credentials.envVars` `mode: "mask"` + `network.tlsTerminate`; Pi request through the proxy to a mock HTTPS endpoint (test CA) and to the real vLLM endpoint; long SSE stream (> 60 s) not cut; `env | grep PIDE_` inside shows only the sentinel. Keep env injection as fallback
 
 ---
 

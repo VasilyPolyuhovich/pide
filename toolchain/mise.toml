@@ -1,9 +1,13 @@
 # Locked toolchain. Versions are resolved into mise.lock (with checksums);
 # install with `mise install --locked`. Update with `mise lock --bump <tool>`.
-# M1 walking skeleton: Node only. The rest of DECISIONS §3 is added in M3.
 
 [tools]
 node = "24.24.0"
+python = "3.13.13"
+uv = "0.14.0"
+ruff = "0.17.8"
+ripgrep = "16.0.0"
+fd = "10.5.2"
 
 [settings]
 lockfile = true
