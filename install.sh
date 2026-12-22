@@ -37,13 +37,11 @@ run() {
 }
 
 # Write stdin to a file (mode given), or only name it with --dry-run.
-CHANGES=0
-CHANGED_ITEMS=""
-changed() { # <what>
-  CHANGES=$((CHANGES + 1))
-  CHANGED_ITEMS="$CHANGED_ITEMS
-      $1"
-}
+# Changes go to a file, not a variable: write_file often runs at the end of a
+# pipe, in a subshell.
+CHANGE_LOG="$(mktemp "${TMPDIR:-/tmp}/pide-install-changes.XXXXXX")"
+trap 'rm -f "$CHANGE_LOG"' EXIT
+changed() { printf '      %s\n' "$1" >> "$CHANGE_LOG"; }
 
 # Write stdin to a file only when content or mode differ (counted as a change).
 write_file() {
@@ -56,7 +54,7 @@ write_file() {
   mkdir -p "$(dirname "$path")"
   tmp="$(mktemp "$(dirname "$path")/.pide-write.XXXXXX")"
   cat > "$tmp"
-  if [ -f "$path" ] && cmp -s "$tmp" "$path" && [ "$(stat -f '%Lp' "$path")" = "$mode" ]; then
+  if [ -f "$path" ] && cmp -s "$tmp" "$path" && [ "$(stat -f '%Lp' "$path")" = "${mode#0}" ]; then
     rm -f "$tmp"
     return 0
   fi
@@ -321,7 +319,8 @@ fi
 
 say "Summary"
 if [ "$DRY" -eq 0 ]; then
-  echo "    $CHANGES changes$CHANGED_ITEMS"
+  echo "    $(wc -l < "$CHANGE_LOG" | tr -d ' ') changes"
+  cat "$CHANGE_LOG"
 fi
 cat << EOF
     pide home:    $PIDE_HOME
