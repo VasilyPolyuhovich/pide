@@ -45,6 +45,25 @@ pide untrust [dir]
 pide -a                 # trust for this one run only
 ```
 
+## Skills and project setup
+
+pide ships curated skills (`skills/`): `python-dev`, `typescript-dev`,
+`markdown-docs`, `code-review`, `safe-fs`, `planning`. Pi lists them to the
+model and loads one when a task matches; force one with `/skill:<name>`.
+Your own skills go in `~/.pide/agent/skills/<name>/SKILL.md` (added outside
+the agent; the sandbox cannot write there).
+
+Start a project with agent instructions:
+
+```bash
+cd ~/code/my-app
+pide init python      # or: pide init typescript
+```
+
+This writes `AGENTS.md` and `.markdownlint-cli2.jsonc` and never overwrites
+existing files. Project memory (`memory_write`) is kept in
+`.agents/memory/`, next to the code.
+
 ## Known limits (MVP)
 
 - **Git remotes:** `git clone`, `git init`, `push` and `pull` do not work inside

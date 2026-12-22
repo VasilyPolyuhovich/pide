@@ -1,0 +1,5 @@
+{
+  // Long lines are fine in prose; keep the other default rules.
+  "config": { "MD013": false },
+  "ignores": ["node_modules/**", ".venv/**"]
+}

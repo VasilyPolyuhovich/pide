@@ -211,11 +211,12 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ### Task 6.1: Curated skills
 **Files:** `skills/{python-dev,typescript-dev,markdown-docs,code-review,safe-fs,planning}/SKILL.md`
-- [ ] Test: frontmatter valid (name `^[a-z0-9]+(-[a-z0-9]+)*$` ≤ 64 chars, matches dir; description ≤ 1024); markdownlint passes
+- [x] Six skills in `skills/`, loaded through the `skills` setting from the share copy
+- [x] Test: frontmatter valid (name `^[a-z0-9]+(-[a-z0-9]+)*$` ≤ 64 chars, matches dir; description ≤ 1024); markdownlint passes
 
 ### Task 6.2: AGENTS templates and `pide init`
 **Files:** `templates/AGENTS.python.md`, `templates/AGENTS.typescript.md`
-- [ ] `pide init python|typescript` copies the template plus `.markdownlint-cli2.jsonc` and adds `.agents/memory` guidance; refuses to overwrite
+- [x] `pide init python|typescript` copies the template plus `.markdownlint-cli2.jsonc` and adds `.agents/memory` guidance; refuses to overwrite
 
 ### Task 6.3: Memory (pi-remember)
 - [ ] Launcher env: `REMEMBER_GLOBAL_DIR=~/.pide/state/memory`, default per-section limits

@@ -355,3 +355,34 @@ FAKE
   run "$ROOT/bin/pide" doctor
   [[ "$output" == *"WARN  key  pide.runpod missing"* ]]
 }
+
+@test "pide init python writes AGENTS.md and markdownlint config, without starting Pi" {
+  run "$ROOT/bin/pide" init python
+  [ "$status" -eq 0 ]
+  grep -q 'uv run pytest' "$HOME/proj/AGENTS.md"
+  [ -f "$HOME/proj/.markdownlint-cli2.jsonc" ]
+  [ -d "$HOME/proj/.agents/memory" ]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "pide init typescript targets a given directory" {
+  mkdir -p "$HOME/other"
+  run "$ROOT/bin/pide" init typescript "$HOME/other"
+  [ "$status" -eq 0 ]
+  grep -q 'npx tsc --noEmit' "$HOME/other/AGENTS.md"
+}
+
+@test "pide init never overwrites an existing file" {
+  echo mine > "$HOME/proj/AGENTS.md"
+  run "$ROOT/bin/pide" init python
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not overwriting"* ]]
+  [ "$(cat "$HOME/proj/AGENTS.md")" = mine ]
+  [ ! -f "$HOME/proj/.markdownlint-cli2.jsonc" ]
+}
+
+@test "pide init rejects an unknown kind with usage" {
+  run "$ROOT/bin/pide" init rust
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"usage: pide init"* ]]
+}
