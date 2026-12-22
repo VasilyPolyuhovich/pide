@@ -268,11 +268,11 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ## M9 — Documentation and final acceptance
 
-- [ ] `docs/ARCHITECTURE.md`: layers, data flow, file locations, env vars set by `pide`
-- [ ] `docs/SECURITY.md`: threat model (prompt injection, malicious packages, secret exfiltration, destructive commands, network exfiltration, guardrail tampering, cache poisoning), sandbox design, residual risks (audit-log tampering, project `.agents/memory` and `AGENTS.md` as injection channels), package review policy
-- [ ] `docs/EXTENDING.md`: add a skill; add a package (review → `package-reviews.json` → lockfile); fork-and-adapt a third-party extension into `extensions/`; new extension via scaffold
-- [ ] `docs/UPDATING.md`: bump flow (mise/npm lock → `check-pins` → `check-reviews` → CI); monthly cadence (Pi ships about weekly)
-- [ ] `README.md`: quick start, profiles, commands
+- [x] `docs/ARCHITECTURE.md`: layers, data flow, file locations, env vars set by `pide`
+- [x] `docs/SECURITY.md`: threat model (prompt injection, malicious packages, secret exfiltration, destructive commands, network exfiltration, guardrail tampering, cache poisoning), sandbox design, residual risks (audit-log tampering, project `.agents/memory` and `AGENTS.md` as injection channels), package review policy
+- [x] `docs/EXTENDING.md`: add a skill; add a package (review → `package-reviews.json` → lockfile); fork-and-adapt a third-party extension into `extensions/`; new extension via scaffold
+- [x] `docs/UPDATING.md`: bump flow (mise/npm lock → `check-pins` → `check-reviews` → CI); monthly cadence (Pi ships about weekly)
+- [x] `README.md`: quick start, profiles, commands
 - [ ] Final run on fresh `macos-15` and `macos-26` runners (plus the deferred manual checklist if a VM was approved at the M6 revisit); tick all 7 acceptance criteria in PROGRESS
 
 ---

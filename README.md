@@ -105,6 +105,14 @@ agent cannot write that directory, so only you add extensions.
   Known limit: commands inside the sandbox can read it from the environment;
   the network allowlist limits where it can go ([DECISIONS §4.3](docs/DECISIONS.md)).
 
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md): layout, start-up, layers
+- [Security](docs/SECURITY.md): what is protected, how, known limits
+- [Extending](docs/EXTENDING.md): skills, extensions, packages, policy, profiles
+- [Updating](docs/UPDATING.md): bumping tools and packages
+- [Testing](docs/TESTING.md), [Decisions](docs/DECISIONS.md), [Progress](docs/PROGRESS.md)
+
 ## Uninstall
 
 ```sh
