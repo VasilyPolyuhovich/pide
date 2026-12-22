@@ -32,6 +32,9 @@ jobs:
       - name: Unit tests
         run: '"$RUNNER_TEMP/bats/bin/bats" tests/ci/harness.bats tests/bats'
 
+      - name: Supply chain - exact pins and a review per locked package
+        run: scripts/check-pins.sh && scripts/check-reviews.sh
+
       - name: Clean environment smoke
         run: |
           tests/ci/run.sh /bin/sh -c 'echo "HOME=$HOME"; echo "PATH=$PATH"'
@@ -48,6 +51,9 @@ jobs:
           tests/ci/run.sh /bin/sh -c '~/.local/bin/pide --version' | tee "$RUNNER_TEMP/versions.log"
           grep -E '^1\.10\.0$' "$RUNNER_TEMP/versions.log"
           tests/ci/run.sh /bin/sh -c 'mkdir -p ~/proj && cd ~/proj && ~/.local/bin/pide list'
+
+      - name: Supply chain - registry signatures of the installed packages
+        run: tests/ci/run.sh /bin/sh -c 'cd ~/.pide/toolchain && PATH="$HOME/.pide/toolchain/bin:$PATH" npm audit signatures'
 
       - name: pide doctor
         run: tests/ci/run.sh /bin/sh -c '~/.local/bin/pide doctor'

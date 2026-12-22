@@ -1,0 +1,96 @@
+{
+  "_comment": "One entry per top-level locked package. scripts/check-reviews.sh fails when a locked version or integrity has no matching entry. Update an entry only after reviewing the new version.",
+  "npm": {
+    "@anthropic-ai/sandbox-runtime": {
+      "version": "0.0.84",
+      "integrity": "sha512-uwaZWMpoaZ8mqIsbCRwtsTMFi1eXcuKSZryjijvej63jb8y934KE3B9VMIAUZkpQOV2YECVjeJWNJccd5yz0Og==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "Outer sandbox (Seatbelt + proxy). Reviewed config schema and macOS profile generation (sandbox-config.js, macos-sandbox-utils.js); no install scripts."
+    },
+    "@cortexkit/aft-pi": {
+      "version": "0.74.0",
+      "integrity": "sha512-HK+5UmdKB94jtpPisVEU2iebqSKbaQvylK70pwIEOyylz/7CueH4n4t5xKlmFgNFcQsZfTuRb149I9UdXmNH+g==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "No install scripts. Runtime downloads disabled by pide's aft.jsonc (lsp.auto_install false, semantic index off); its bash tools disabled. Native binary from the npm platform package."
+    },
+    "@earendil-works/pi-coding-agent": {
+      "version": "1.10.0",
+      "integrity": "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "The agent. Trust, lock-file and settings behaviour read from source (DECISIONS 9)."
+    },
+    "@gotgenes/pi-permission-system": {
+      "version": "54.1.0",
+      "integrity": "sha512-xUmQylwUSemM3OMXNAJWJg/ckOujyKBxj4QI0BkXV4BKzzDexQJDRlxyQbBoioEPcvVa2ocCQdoFAykEBU9emQ==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "No install scripts. Respects PI_CODING_AGENT_DIR; project config needs trust; logs redirected to ~/.pide/state."
+    },
+    "@juicesharp/rpiv-todo": {
+      "version": "2.16.0",
+      "integrity": "sha512-grswKNfdkIWOhKTeMen3jW3vzVmgV7bTBjyoi3EhnTXASG40+t04RbPb68ww+oqkqbjiTnxHZGvGwwaCzUZ1Fw==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "No install scripts; no file paths, URLs or processes."
+    },
+    "@narumitw/pi-plan-mode": {
+      "version": "0.67.0",
+      "integrity": "sha512-IItdo2AbRHOQ9ozpuJE/Ix8INga3B4J/41YMf1tjIbrlazMJ0RwBuomO2P/8JJg7ljW1581pTvlQXpJ6stQP2Q==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "No install scripts; read-only tool allowlist; drafts under the agent dir."
+    },
+    "@seangle/pi-remember": {
+      "version": "0.6.1",
+      "integrity": "sha512-dE2lmTcJhQilUS/ynk66zasg0bMTjcPqHMHEWH8gdgTvFuMW1ykkyJbqAxW+WF0WNudzN571hctK1nuFgTu0hg==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "Only a prepack script (not run on install). Local memory in the project, global under ~/.pide/state/memory."
+    },
+    "markdownlint-cli2": {
+      "version": "0.25.0",
+      "integrity": "sha512-+Gka+mNxfqZGTimFEfV+dhMUMwVS8yiDJvA7AvKuwt9Y1CIpKSlhb16Kh2JjnZ7LHuddgf0bqv5m9Af3knahRA==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "Linter used by the agent and CI; no install scripts."
+    },
+    "pi-subagents": {
+      "version": "0.90.0",
+      "integrity": "sha512-C8fc4uXluFCiE9GhTlepSeYPOCZ44v4DfUMa8KTy7DS/6YKGay+ap96d7BzenlkUlM17dnlLUtbB5DlDJOMJ5Q==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "No install scripts. 13 MB bundle; children run inside the same sandbox; worktrees under ~/.pide/worktrees."
+    },
+    "prettier": {
+      "version": "3.10.3",
+      "integrity": "sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "Formatter; no install scripts."
+    },
+    "pyright": {
+      "version": "1.1.414",
+      "integrity": "sha512-FPZZb51jepDX4eP7TEYDeNFtmE3WgwkkEcJpvH3/QmUSsj0EAy3LXu+xB4T/FWDejtsXlCfFr/rbWFjwuwuXww==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "Python language server for AFT diagnostics; no install scripts."
+    },
+    "typescript": {
+      "version": "6.0.3",
+      "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "Compiler and tsserver for the TS language server; no install scripts."
+    },
+    "typescript-language-server": {
+      "version": "6.1.0",
+      "integrity": "sha512-/O/dr2CbvDS1W9jKJcBQxk4WagUQ97oBb8k/eq9cOslsbtAuC2BDPpkcULxE2SEZiPIJvVNLeNjLZe9hQl1zCQ==",
+      "reviewer": "Claude (static review)",
+      "date": "2026-12-20",
+      "notes": "TS LSP for AFT diagnostics; no install scripts."
+    }
+  }
+}

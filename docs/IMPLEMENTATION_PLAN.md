@@ -137,14 +137,14 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 **Files:** `toolchain/mise.toml`, `mise.lock`, `.python-version`, `package.json`, `package-lock.json`, `Brewfile` (`mise` only)
 - [ ] mise: Node 24.24.0, uv, ruff 0.17.8, ripgrep, fd, jq, ast-grep, shellcheck, bats (exact versions)
 - [ ] npm: Pi, all Pi packages from DECISIONS §3, `@cortexkit/aft-darwin-arm64` + `-x64`, srt, pyright, typescript-language-server, typescript 6.0.3, eslint, prettier, markdownlint-cli2
-- [ ] `scripts/check-pins.sh`: fails on any range (`^`, `~`, `*`, `latest`) in top-level `package.json` or `mise.toml`
-- [ ] CI: `npm audit signatures` must pass
+- [x] `scripts/check-pins.sh`: fails on any range (`^`, `~`, `*`, `latest`) in top-level `package.json` or `mise.toml`
+- [x] CI: `npm audit signatures` must pass
 - [ ] S9: locked mise install works on arm64 and x64
 
 ### Task 3.2: Package review record
 **Files:** `security/package-reviews.json`, `scripts/check-reviews.sh`
-- [ ] Entry per top-level package: name, version, integrity, reviewer, date, notes (seed from DECISIONS §5)
-- [ ] Test: removing an entry or bumping a version without review makes `check-reviews.sh` fail
+- [x] Entry per top-level package (`security/package-reviews.json`): name, version, integrity, reviewer, date, notes (seed from DECISIONS §5)
+- [x] Test: removing an entry or bumping a version without review makes `check-reviews.sh` fail
 
 ### Task 3.3: Install steps (`lib/steps/30-mise.sh`, `40-python.sh`, `50-npm.sh`)
 - [ ] No Homebrew: mise comes from its pinned, checksum-verified release tarball and installs everything else (MVP `install.sh` already does this); split into steps
