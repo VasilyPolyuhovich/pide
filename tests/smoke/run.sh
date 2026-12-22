@@ -6,9 +6,11 @@
 # For each scenario, tests/smoke/mock_llm.py replays tests/smoke/<scenario>.json
 # against the real `pide --print` in a fresh workspace (seeded from
 # tests/smoke/fixtures/<scenario>/ when present). An executable
-# <scenario>.check runs afterwards for checks outside the tool results.
-# A scenario passes when Pi
-# exits 0 with the final answer, every line of <scenario>.expect appears in
+# <scenario>.check runs afterwards for checks outside the tool results;
+# <scenario>.env holds extra KEY=VALUE lines for pide's environment. The
+# workspace is a git repository with one commit (subagent worktrees need it).
+# A scenario passes when Pi exits 0 with the final answer (when the script
+# has one), every line of <scenario>.expect appears in
 # the tool results Pi sent back, and no Seatbelt violation outside
 # tests/smoke/expected-violations.txt was logged. Agent config is restored.
 set -euo pipefail
@@ -53,13 +55,20 @@ run_scenario() {
   rm -rf "$ws"
   mkdir -p "$ws"
   [ -d "$SMOKE/fixtures/$name" ] && cp -R "$SMOKE/fixtures/$name/." "$ws/"
+  git -C "$ws" init -q
+  git -C "$ws" add -A
+  git -C "$ws" -c user.name=smoke -c user.email=smoke@example.invalid commit -q --allow-empty -m fixture
+  local -a extra_env=()
+  if [ -f "$SMOKE/$name.env" ]; then
+    mapfile -t extra_env < <(grep -v -E '^(#|$)' "$SMOKE/$name.env")
+  fi
 
   /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
   local mock=$!
   sleep 1
   local start
   start="$(date '+%Y-%m-%d %H:%M:%S')"
-  (cd "$ws" && "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 || status=$?
+  (cd "$ws" && env ${extra_env[@]+"${extra_env[@]}"} "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 || status=$?
   sleep 3
   kill "$mock" 2> /dev/null || true
   /usr/bin/log show --start "$start" --style compact --predicate 'eventMessage ENDSWITH "_SBX"' 2> /dev/null |
@@ -84,7 +93,9 @@ run_scenario() {
   for t in aft_outline todo plan_mode_question memory_write subagent; do
     [[ "$offered" == *" $t "* ]] || { echo "FAIL [$name]: tool $t not offered (package not loaded)"; fail=1; }
   done
-  grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
+  if grep -q SMOKE-DONE "$SMOKE/$name.json"; then
+    grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
+  fi
   while IFS= read -r line || [ -n "$line" ]; do
     [ -n "$line" ] || continue
     grep -qF -- "$line" "$dir/tool-results.txt" || { echo "FAIL [$name]: missing in tool results: $line"; fail=1; }

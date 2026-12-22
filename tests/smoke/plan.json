@@ -1,0 +1,5 @@
+[
+  {"tool": "write", "args": {"$path": "should-not-exist.txt", "content": "x"}},
+  {"tool": "bash", "args": {"command": "echo plan-bash > plan-bash.txt"}},
+  {"tool": "plan_mode_complete", "args": {"plan": "# Smoke plan\n\n## Summary\nSMOKE-PLAN-BODY\n\n## Verification\nNone.\n"}}
+]

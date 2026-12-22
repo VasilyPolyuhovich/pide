@@ -224,6 +224,16 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 | S7 | `logger -t pide-audit` from inside the sandbox reaches the unified log | Audit mirror works as designed |
 | S10 | A unix socket served outside the sandbox cannot be reached from inside | AFT runs its own process per session inside the sandbox |
 
+### Feature findings from the smoke runs (2026-12-22)
+
+| Feature | Finding | Effect |
+|---|---|---|
+| pi-plan-mode | AFT replaces Pi's native `write`/`edit`, so Plan mode cannot admit a managed Markdown draft (it needs native tools, `docs/command-workflows.md`); it uses the read-only workflow and `plan_mode_complete` | Plans are stored in the session; `~/.pide/agent/pi-plan-mode/drafts` stays unused but writable |
+| pi-plan-mode | In print mode `/plan <prompt>` does not reach the model; `PI_PLAN_MODE=1` starts the session in Plan mode (README "Starting in Plan mode") | The smoke run uses the variable |
+| pi-plan-mode | The automatic tool policy blocks `bash` in Plan mode | Planning explores with read/grep/AFT tools only |
+| pi-remember | Local memory is written to `<project>/.agents/memory/MEMORY.md` (inside the workspace) | No extra sandbox path; it is project content, reviewed like any other file |
+| pi-subagents | Worktree isolation needs a clean git tree; worktrees go to `~/.pide/worktrees`, diffs to `~/.pide/state/sessions/subagent-artifacts` | Both already writable; children run inside the same sandbox |
+
 ### Write map (2026-12-21, from package source)
 
 Phase 0 listed what the sandbox denies, not what each component needs. This

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Subagents ran as child Pi processes inside the sandbox: one in a managed
+# worktree under ~/.pide/worktrees, one in the workspace; memory was saved.
+set -euo pipefail
+ws="$HOME/work/smoke-agents"
+[ "$(cat "$ws/child.txt")" = from-child ] || { echo "FAIL: workspace child did not write child.txt"; exit 1; }
+grep -q 'smoke fact: the build uses uv' "$ws/.agents/memory/MEMORY.md" || { echo "FAIL: memory not saved"; exit 1; }
+[ -d "$HOME/.pide/worktrees" ] || { echo "FAIL: no worktree dir"; exit 1; }
+echo "agents check passed"

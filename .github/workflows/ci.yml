@@ -71,7 +71,7 @@ jobs:
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/runtime.bats
 
       - name: Feature run with a mock LLM, zero sandbox violations (Task 4.0)
-        run: tests/ci/run.sh tests/smoke/run.sh tools aft audit
+        run: tests/ci/run.sh tests/smoke/run.sh tools aft audit plan agents
 
       - name: Uninstall leaves nothing behind
         run: |

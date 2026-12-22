@@ -173,7 +173,7 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 - [x] Minimal mock LLM (`tests/smoke/mock_llm.py`) reached through the srt proxy by name (`localtest.me` + IP literal allow-listed; S8)
 - [x] Scenarios `tools` (bash, write, npm, uv, python, ruff, `~/.ssh` denied), `aft` (symbol edits in Python/TS with inline pyright/TS diagnostics, outline, `sudo` denied by policy), `audit` (key scrub, audit records)
 - [x] CI fails on any Seatbelt violation not listed in `tests/smoke/expected-violations.txt` with a reason
-- [ ] Still to cover: `/plan` draft, a subagent in a worktree, a memory save
+- [x] `plan` (Plan mode via `PI_PLAN_MODE=1`: write and bash blocked, plan stored in the session) and `agents` (subagent in a managed worktree, subagent in the workspace, memory save and search)
 - Found and fixed: Pi's lock files in the agent dir (sessions could not start), Python bytecode into the read-only toolchain, AFT diagnostics off by default, AFT `disabled_tools` replacing its default
 
 ### Task 4.1: Default permission policy
