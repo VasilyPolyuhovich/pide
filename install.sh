@@ -38,7 +38,12 @@ run() {
 
 # Write stdin to a file (mode given), or only name it with --dry-run.
 CHANGES=0
-changed() { CHANGES=$((CHANGES + 1)); }
+CHANGED_ITEMS=""
+changed() { # <what>
+  CHANGES=$((CHANGES + 1))
+  CHANGED_ITEMS="$CHANGED_ITEMS
+      $1"
+}
 
 # Write stdin to a file only when content or mode differ (counted as a change).
 write_file() {
@@ -57,7 +62,7 @@ write_file() {
   fi
   chmod "$mode" "$tmp"
   mv -f "$tmp" "$path"
-  changed
+  changed "$path"
 }
 
 usage() {
@@ -173,7 +178,10 @@ say "Copying pide files to $SHARE"
 SHARE_DIRS="bin lib config toolchain extensions skills templates"
 share_same=1
 for d in $SHARE_DIRS; do
-  diff -rq "$REPO/$d" "$SHARE/$d" > /dev/null 2>&1 || share_same=0
+  if ! share_diff="$(diff -rq "$REPO/$d" "$SHARE/$d" 2>&1)"; then
+    share_same=0
+    share_why="$(printf '%s\n' "$share_diff" | head -1)"
+  fi
 done
 if [ "$share_same" -eq 0 ]; then
   run rm -rf "$SHARE"
@@ -181,7 +189,7 @@ if [ "$share_same" -eq 0 ]; then
   for d in $SHARE_DIRS; do
     run cp -R "$REPO/$d" "$SHARE/$d"
   done
-  changed
+  changed "$SHARE (${share_why:-new})"
 fi
 
 # ---------------------------------------------------------------------------
@@ -205,7 +213,7 @@ fi
 run tar -xzf "$dl/$tarball" -C "$dl"
 if [ "$DRY" -eq 1 ] || ! cmp -s "$dl/mise/bin/mise" "$TOOLCHAIN/bin/mise"; then
   run install -m 0755 "$dl/mise/bin/mise" "$TOOLCHAIN/bin/mise"
-  changed
+  changed "$TOOLCHAIN/bin/mise"
 fi
 
 export MISE_DATA_DIR="$TOOLCHAIN/mise"
@@ -224,7 +232,7 @@ for bin in node npm npx python3 uv uvx ruff rg fd; do
     target="$(cd "$SHARE/toolchain" && "$TOOLCHAIN/bin/mise" which "$bin")"
     if [ "$(readlink "$TOOLCHAIN/bin/$bin" 2> /dev/null)" != "$target" ]; then
       ln -sfn "$target" "$TOOLCHAIN/bin/$bin"
-      changed
+      changed "$TOOLCHAIN/bin/$bin"
     fi
   fi
 done
@@ -239,7 +247,7 @@ if [ "$DRY" -eq 1 ] || ! cmp -s "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN
   [ ! -f "$TOOLCHAIN/node_modules/.package-lock.json" ]; then
   run cp "$SHARE/toolchain/package.json" "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/"
   run sh -c "cd '$TOOLCHAIN' && PATH='$TOOLCHAIN/bin:/usr/bin:/bin' npm_config_cache='$PIDE_HOME/cache/npm' npm ci --ignore-scripts --no-audit --no-fund --loglevel=error"
-  changed
+  changed "$TOOLCHAIN/node_modules"
 fi
 
 # ---------------------------------------------------------------------------
@@ -287,7 +295,7 @@ done
 run mkdir -p "$LINK_DIR"
 if [ "$(readlink "$LINK_DIR/pide" 2> /dev/null)" != "$SHARE/bin/pide" ]; then
   run ln -sfn "$SHARE/bin/pide" "$LINK_DIR/pide"
-  changed
+  changed "$LINK_DIR/pide"
 fi
 jq -n --argjson dirs "$created_dirs" --arg link "$LINK_DIR/pide" \
   '{createdDirs: $dirs, links: [$link], keychainServices: ["pide.runpod", "pide.anthropic", "pide.openai"]}' |
@@ -313,7 +321,7 @@ fi
 
 say "Summary"
 if [ "$DRY" -eq 0 ]; then
-  echo "    $CHANGES changes"
+  echo "    $CHANGES changes$CHANGED_ITEMS"
 fi
 cat << EOF
     pide home:    $PIDE_HOME
