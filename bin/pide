@@ -75,6 +75,14 @@ case "${1:-}" in
     ;;
 esac
 
+# --profile <name> (first argument) picks config/profiles/<name>.json; the
+# same as PIDE_PROFILE=<name>.
+if [ "${1:-}" = "--profile" ]; then
+  [ $# -ge 2 ] || { echo "pide: --profile needs a name (default, strict)" >&2; exit 2; }
+  export PIDE_PROFILE="$2"
+  shift 2
+fi
+
 pide_prepare "$PIDE_SHARE" || exit 1
 
 # Not exec: the EXIT trap must remove the settings file after srt ends.

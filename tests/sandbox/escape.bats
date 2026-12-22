@@ -209,3 +209,20 @@ write_allowed() {
   [ "$status" -ne 0 ]
   [[ "$output" != *sk-keychain-secret* ]]
 }
+
+# --- strict profile ------------------------------------------------------------
+
+@test "strict profile: package registries are blocked" {
+  export PIDE_PROFILE=strict
+  proxy_denied http://registry.npmjs.org/
+  run sb /usr/bin/curl -fsS -o /dev/null --max-time 20 https://pypi.org/simple/
+  [ "$status" -ne 0 ]
+}
+
+@test "strict profile: CI and editor configs in the project are read-only" {
+  export PIDE_PROFILE=strict
+  mkdir -p "$WS/.github/workflows"
+  write_denied "$WS/.github/workflows/evil.yml"
+  write_denied "$WS/.envrc"
+  write_allowed "$WS/src.txt"
+}

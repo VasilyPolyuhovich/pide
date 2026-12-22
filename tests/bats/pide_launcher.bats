@@ -422,3 +422,25 @@ FAKE
   [[ "$output" == *"not overwriting"* ]]
   [ "$(cat "$HOME/.pide/agent/extensions/taken/index.ts")" = mine ]
 }
+
+@test "pide --profile strict: only the model host, CI configs read-only, flag not passed to Pi" {
+  run "$ROOT/bin/pide" --profile strict --print hi
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.network.allowedDomains' "$REC/settings.json")" = '["llm.example.com"]' ]
+  jq -e '.filesystem.denyWrite | index("**/.github/**")' "$REC/settings.json"
+  ! grep -qx -- '--profile' "$REC/argv"
+  grep -qx -- '--print' "$REC/argv"
+}
+
+@test "pide --profile without a name is a usage error" {
+  run "$ROOT/bin/pide" --profile
+  [ "$status" -eq 2 ]
+  [ ! -f "$REC/argv" ]
+}
+
+@test "pide --profile with an unknown name refuses to start" {
+  run "$ROOT/bin/pide" --profile nope
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown profile: nope"* ]]
+  [ ! -f "$REC/argv" ]
+}
