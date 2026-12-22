@@ -24,8 +24,7 @@ umask > "$REC/umask"
 exit "\${FAKE_SRT_EXIT:-0}"
 FAKE
   chmod +x "$HOME"/.pide/toolchain/node_modules/.bin/* "$HOME/.pide/toolchain/bin/node"
-  echo "llm.example.com" > "$HOME/.pide/agent/model-hosts"
-  printf 'runpod\nanthropic\nopenai\n' > "$HOME/.pide/agent/providers"
+  write_config runpod anthropic openai
   # Fake Keychain: items are files in $TMP/keychain/<service>. Always first in
   # PATH so the developer's real Keychain is never read by these tests.
   mkdir -p "$TMP/bin" "$TMP/keychain"
@@ -51,6 +50,20 @@ FAKE
   # Launch from a project dir: pide refuses $HOME and its ancestors.
   mkdir -p "$HOME/proj"
   cd "$HOME/proj" || return 1
+}
+
+# write_config <provider>...: pide.json with the given providers; runpod is
+# active (llm.example.com), anthropic and openai use their public APIs.
+write_config() {
+  local p providers='{}'
+  for p in "$@"; do
+    case "$p" in
+      runpod) providers="$(jq '.runpod = {url: "https://llm.example.com/v1", api: "openai-completions", models: ["test-model"]}' <<< "$providers")" ;;
+      anthropic) providers="$(jq '.anthropic = {url: "https://api.anthropic.com", api: "anthropic-messages"}' <<< "$providers")" ;;
+      openai) providers="$(jq '.openai = {url: "https://api.openai.com/v1", api: "openai-responses"}' <<< "$providers")" ;;
+    esac
+  done
+  jq -n --argjson p "$providers" '{version: 1, provider: "runpod", model: "test-model", providers: $p}' > "$HOME/.pide/pide.json"
 }
 
 teardown() {
@@ -89,21 +102,73 @@ teardown() {
   [ -z "$(ls -A "$TMPDIR")" ]
 }
 
-@test "settings come from the default profile and the model-hosts file" {
+@test "settings come from the default profile and the providers in pide.json" {
   run "$ROOT/bin/pide"
   jq -e '.network.allowedDomains | index("llm.example.com")' "$REC/settings.json"
   jq -e '.filesystem.denyRead | index("~/.ssh")' "$REC/settings.json"
 }
 
-@test "model-hosts comments and blank lines are ignored" {
-  printf '# model\n\nllm.example.com\n' > "$HOME/.pide/agent/model-hosts"
+@test "every provider host is allowed once; extraHosts are added" {
+  jq '.extraHosts = ["127.0.0.1:18080"]' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
   run "$ROOT/bin/pide"
   [ "$status" -eq 0 ]
-  [ "$(jq -c '.network.allowedDomains | map(select(. == "llm.example.com"))' "$REC/settings.json")" = '["llm.example.com"]' ]
+  [ "$(jq -c '.network.allowedDomains | map(select(test("example|anthropic|openai|127")))' "$REC/settings.json")" = '["127.0.0.1:18080","api.anthropic.com","api.openai.com","llm.example.com"]' ]
+}
+
+@test "Pi's models.json and default model are generated from pide.json" {
+  echo '{"packages": []}' > "$HOME/.pide/agent/settings.json"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.providers.runpod.baseUrl' "$HOME/.pide/agent/models.json")" = https://llm.example.com/v1 ]
+  [ "$(jq -r '.providers.anthropic.apiKey' "$HOME/.pide/agent/models.json")" = '$PIDE_ANTHROPIC_API_KEY' ]
+  [ "$(jq -r '.providers.anthropic | has("models")' "$HOME/.pide/agent/models.json")" = false ]
+  [ "$(jq -r '.defaultProvider + " " + .defaultModel' "$HOME/.pide/agent/settings.json")" = "runpod test-model" ]
+}
+
+@test "each key is masked only at its own provider's host" {
+  run "$ROOT/bin/pide"
+  [ "$(jq -c '.credentials.envVars[] | select(.name == "PIDE_ANTHROPIC_API_KEY") | .injectHosts' "$REC/settings.json")" = '["api.anthropic.com"]' ]
+  [ "$(jq -c '.credentials.envVars[] | select(.name == "PIDE_RUNPOD_API_KEY") | .injectHosts' "$REC/settings.json")" = '["llm.example.com"]' ]
+}
+
+@test "maskKeys false in pide.json turns masking off" {
+  jq '.maskKeys = false' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c 'has("credentials")' "$REC/settings.json")" = false ]
+}
+
+@test "the profile comes from pide.json; --profile overrides it" {
+  jq '.profile = "strict"' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
+  run "$ROOT/bin/pide"
+  [ "$(jq -c '.network.allowedDomains | index("registry.npmjs.org")' "$REC/settings.json")" = null ]
+  run "$ROOT/bin/pide" --profile default
+  [ "$(jq -c '.network.allowedDomains | index("registry.npmjs.org") != null' "$REC/settings.json")" = true ]
+}
+
+@test "an older install (models.json + model-hosts) is migrated to pide.json once" {
+  rm "$HOME/.pide/pide.json"
+  echo '{"providers": {"runpod": {"baseUrl": "https://old.example.com/v1", "api": "openai-completions", "apiKey": "$PIDE_RUNPOD_API_KEY", "models": [{"id": "old-model"}]}}}' > "$HOME/.pide/agent/models.json"
+  echo '{"packages": [], "defaultProvider": "runpod", "defaultModel": "old-model"}' > "$HOME/.pide/agent/settings.json"
+  echo old.example.com > "$HOME/.pide/agent/model-hosts"
+  echo runpod > "$HOME/.pide/agent/providers"
+  run "$ROOT/bin/pide"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.providers.runpod.url + " " + .model' "$HOME/.pide/pide.json")" = "https://old.example.com/v1 old-model" ]
+  [ ! -e "$HOME/.pide/agent/model-hosts" ] && [ ! -e "$HOME/.pide/agent/providers" ]
+  jq -e '.network.allowedDomains | index("old.example.com")' "$REC/settings.json"
+}
+
+@test "an invalid pide.json stops the launch and names the problem" {
+  jq '.provider = "nope"' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
+  run "$ROOT/bin/pide"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"active provider must be one of"* ]]
+  [ ! -e "$REC/argv" ]
 }
 
 @test "an invalid model host stops the launch" {
-  echo '*.proxy.runpod.net' > "$HOME/.pide/agent/model-hosts"
+  jq '.providers.runpod.url = "https://*.proxy.runpod.net/v1"' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
   run "$ROOT/bin/pide"
   [ "$status" -ne 0 ]
   [ ! -e "$REC/argv" ]
@@ -181,7 +246,7 @@ teardown() {
 }
 
 @test "only keys of configured providers are loaded" {
-  printf 'runpod\n' > "$HOME/.pide/agent/providers"
+  write_config runpod
   echo sk-runpod-1 > "$TMP/keychain/pide.runpod"
   echo sk-openai-1 > "$TMP/keychain/pide.openai"
   run "$ROOT/bin/pide"
@@ -190,11 +255,11 @@ teardown() {
   run ! grep -q '^PIDE_OPENAI_API_KEY=' "$REC/env"
 }
 
-@test "an unknown provider name is ignored" {
+@test "a provider name with shell syntax is rejected, never run" {
   # shellcheck disable=SC2016  # literal $(...) on purpose: it must never run
-  printf 'evil$(touch %s/pwned)\n' "$TMP" > "$HOME/.pide/agent/providers"
+  jq --arg n "evil\$(touch $TMP/pwned)" '.providers[$n] = .providers.runpod' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
   run "$ROOT/bin/pide"
-  [ "$status" -eq 0 ]
+  [ "$status" -ne 0 ]
   [ ! -e "$TMP/pwned" ]
 }
 
@@ -326,7 +391,7 @@ FAKE
 }
 
 @test "pide keys set rejects a provider that is not configured" {
-  printf 'runpod\n' > "$HOME/.pide/agent/providers"
+  write_config runpod
   run "$ROOT/bin/pide" keys set openai
   [ "$status" -eq 1 ]
   [[ "$output" == *"not configured"* ]]
@@ -424,6 +489,7 @@ FAKE
 }
 
 @test "pide --profile strict: only the model host, CI configs read-only, flag not passed to Pi" {
+  write_config runpod
   run "$ROOT/bin/pide" --profile strict --print hi
   [ "$status" -eq 0 ]
   [ "$(jq -c '.network.allowedDomains' "$REC/settings.json")" = '["llm.example.com"]' ]
@@ -457,4 +523,42 @@ FAKE
   run "$ROOT/bin/pide" doctor
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL  R7"* ]]
+}
+
+@test "pide provider add/use/rm edits pide.json and validates it" {
+  run "$ROOT/bin/pide" provider add qwen --url https://qwen.example.com/v1 --model Qwen/Q3
+  [ "$status" -eq 0 ]
+  run "$ROOT/bin/pide" provider use qwen
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.provider + " " + .model' "$HOME/.pide/pide.json")" = "qwen Qwen/Q3" ]
+  run "$ROOT/bin/pide" provider rm qwen
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"active provider"* ]]
+  run "$ROOT/bin/pide" provider add bad --url 'https://*.example.com' --model m
+  [ "$status" -ne 0 ]
+  [ "$(jq -r '.providers | has("bad")' "$HOME/.pide/pide.json")" = false ]
+}
+
+@test "pide provider add anthropic needs no url; use takes a model id" {
+  write_config runpod
+  run "$ROOT/bin/pide" provider add anthropic
+  [ "$status" -eq 0 ]
+  run "$ROOT/bin/pide" provider use anthropic
+  [ "$status" -eq 2 ]
+  run "$ROOT/bin/pide" provider use anthropic claude-sonnet-5-5
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.providers.anthropic.url' "$HOME/.pide/pide.json")" = https://api.anthropic.com ]
+}
+
+@test "pide config shows the active provider and sets the profile" {
+  run "$ROOT/bin/pide" config
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"active:   runpod / test-model"* ]]
+  run "$ROOT/bin/pide" config set profile strict
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .profile "$HOME/.pide/pide.json")" = strict ]
+  run "$ROOT/bin/pide" config set profile nope
+  [ "$status" -eq 1 ]
+  run "$ROOT/bin/pide" config set mask-keys off
+  [ "$(jq -r .maskKeys "$HOME/.pide/pide.json")" = false ]
 }

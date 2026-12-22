@@ -1,0 +1,342 @@
+#!/bin/bash
+# pide's one user-facing configuration file, ~/.pide/pide.json, and the
+# commands that edit it (pide config, pide provider).
+#
+#   {
+#     "version": 1,
+#     "provider": "runpod",                       active provider
+#     "model": "Qwen/Qwen3-Coder",                active model
+#     "providers": {
+#       "runpod":    { "url": "https://abc-8000.proxy.runpod.net/v1",
+#                      "api": "openai-completions", "models": ["Qwen/Qwen3-Coder"] },
+#       "anthropic": { "url": "https://api.anthropic.com", "api": "anthropic-messages" }
+#     },
+#     "profile": "default",                       config/profiles/<name>.json
+#     "maskKeys": true,                           key masking (DECISIONS 4.3)
+#     "extraHosts": []                            more exact hosts the sandbox may reach
+#   }
+#
+# Everything else is generated from it at launch, outside the sandbox: Pi's
+# models.json and its defaultProvider/defaultModel, the model hosts of the
+# network allowlist, and which keys are read from the Keychain (item
+# pide.<provider>, exported as PIDE_<PROVIDER>_API_KEY) and masked. The
+# sandbox cannot write this file.
+#
+# Every function reads the configuration JSON on stdin. Requires jq.
+
+PIDE_CONFIG="${PIDE_CONFIG:-$HOME/.pide/pide.json}"
+
+# Shared jq definitions: names, hosts, key variables.
+# shellcheck disable=SC2016  # jq program, not shell
+_CONFIG_JQ_DEFS='
+  def name_re: "^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
+  def host_re: "^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$";
+  def url_host: capture("^https?://(?<h>[^/?#]+)").h;
+  def key_var($n): "PIDE_" + ($n | ascii_upcase | gsub("-"; "_")) + "_API_KEY";
+'
+
+# Exit 1 with a message naming the first problem; print nothing when valid.
+_config_fail_if() { # <jq stderr>: print the first message, fail if any
+  [ -z "$1" ] && return 0
+  printf '%s\n' "$1" | head -1 | sed -E 's/^jq: error \(at [^)]*\): //' >&2
+  return 1
+}
+
+config_check() {
+  local msg
+  msg="$(jq -r "$_CONFIG_JQ_DEFS"'
+    def fail($m): error($m);
+    if type != "object" then fail("not a JSON object") else . end
+    | if (.version // 1) != 1 then fail("unsupported version \(.version)") else . end
+    | (keys - ["version", "provider", "model", "providers", "profile", "maskKeys", "extraHosts"]) as $unknown
+    | if ($unknown | length) > 0 then fail("unknown key(s): \($unknown | join(", "))") else . end
+    | if (.providers | type) != "object" or (.providers | length) == 0 then fail("providers: at least one provider is needed") else . end
+    | .providers | to_entries[] as {key: $n, value: $p}
+      | if ($n | test(name_re) | not) then fail("provider name \"\($n)\": use lower-case letters, digits and -") else . end
+      | if ($p | type) != "object" then fail("provider \($n): not an object") else . end
+      | ($p | keys - ["url", "api", "models"]) as $pk
+      | if ($pk | length) > 0 then fail("provider \($n): unknown key(s): \($pk | join(", "))") else . end
+      | if (($p.url // "") | test("^https?://[^/?#]+(/[^?#[:space:]]*)?$") | not) then
+          fail("provider \($n): url must be http(s)://host[:port][/path]") else . end
+      | if ($p.url | url_host | test(host_re) | not) then
+          fail("provider \($n): the url host must be an exact host name (no wildcard)") else . end
+      | if ($p.api != null) and (($p.api | type) != "string" or ($p.api | test("^[a-z0-9-]+$") | not)) then
+          fail("provider \($n): api must be a Pi API name such as openai-completions") else . end
+      | if ($p.models != null) and (($p.models | type) != "array" or ($p.models | all(type == "string" and test("^[^[:space:]]+$")) | not)) then
+          fail("provider \($n): models must be a list of model ids") else . end
+      | if ($n | IN("anthropic", "openai") | not) and (($p.api == null) or (($p.models // []) | length) == 0) then
+          fail("provider \($n): a custom provider needs api and at least one model") else . end
+    | empty
+  ' 2>&1 >/dev/null <<< "$1")" || true
+  _config_fail_if "$msg" || return 1
+  msg="$(jq -r "$_CONFIG_JQ_DEFS"'
+    def fail($m): error($m);
+    if (.provider | type) != "string" or (.providers[.provider] == null) then
+      fail("provider: the active provider must be one of: \(.providers | keys | join(", "))") else . end
+    | if (.model | type) != "string" or (.model | test("^[^[:space:]]+$") | not) then fail("model: a model id is needed") else . end
+    | (.model as $mod | (.providers[.provider].models // []) as $m
+       | if ($m | length) > 0 and ($m | index($mod) | not) then
+           fail("model \(.model) is not listed for provider \(.provider) (listed: \($m | join(", ")))") else . end)
+    | if (.profile // "default" | test("^[a-z0-9-]+$") | not) then fail("profile: invalid name") else . end
+    | if (.maskKeys != null) and ((.maskKeys | type) != "boolean") then fail("maskKeys must be true or false") else . end
+    | if ((.extraHosts // []) | all(type == "string" and test(host_re)) | not) then
+        fail("extraHosts: exact host names only (host or host:port)") else . end
+    | empty
+  ' 2>&1 >/dev/null <<< "$1")" || true
+  _config_fail_if "$msg" || return 1
+  return 0
+}
+
+# Pi's models.json: one provider entry per configured provider; the key is
+# the PIDE_<NAME>_API_KEY environment variable, never a literal.
+config_models_json() {
+  jq "$_CONFIG_JQ_DEFS"'{
+    providers: (.providers | with_entries(.key as $n | .value |= (
+      {baseUrl: .url, apiKey: ("$" + key_var($n))}
+      + (if .api then {api: .api} else {} end)
+      + (if ((.models // []) | length) > 0 then {models: [.models[] | {id: .}]} else {} end)
+    )))
+  }'
+}
+
+# Exact hosts the sandbox may reach for the models: every provider's url
+# host, plus extraHosts. One per line.
+config_hosts() {
+  jq -r "$_CONFIG_JQ_DEFS"'[(.providers[].url | url_host), (.extraHosts // [])[]] | unique[]'
+}
+
+# Keys to mask, as srt wants them: [{name, hosts}] with each key injected only
+# at its own provider's host (no port: srt domain patterns take none).
+# Plain-http providers are left out: srt only substitutes over verified TLS,
+# so a masked key would never reach them (doctor warns about them).
+config_mask_spec() {
+  jq -c "$_CONFIG_JQ_DEFS"'
+    if (.maskKeys != false) then
+      [.providers | to_entries[] | select(.value.url | startswith("https://"))
+        | {name: key_var(.key), hosts: [.value.url | url_host | sub(":[0-9]+$"; "")]}]
+    else [] end'
+}
+
+config_get() { # <jq-expression>
+  jq -r "$1 // empty"
+}
+
+config_providers() {
+  jq -r '.providers | keys[]'
+}
+
+config_key_var() { # <provider-name>
+  jq -rn "$_CONFIG_JQ_DEFS"'key_var($n)' --arg n "$1"
+}
+
+# A configuration built from the files of an install made before pide.json
+# (models.json with a runpod provider, settings.json defaultModel). Prints
+# nothing when there is nothing to migrate.
+config_from_legacy() { # <agent-dir>
+  local agent="$1"
+  [ -f "$agent/models.json" ] && [ -f "$agent/settings.json" ] || return 0
+  jq -n --slurpfile m "$agent/models.json" --slurpfile s "$agent/settings.json" '
+    ($m[0].providers.runpod // empty) as $r
+    | {version: 1, provider: "runpod", model: ($s[0].defaultModel // ($r.models[0].id)),
+       providers: {runpod: {url: $r.baseUrl, api: ($r.api // "openai-completions"),
+                            models: [$r.models[]?.id]}},
+       profile: "default", maskKeys: true}' 2> /dev/null
+}
+
+# Write stdin to <path> only when it differs; mode 0644. Returns 0 if written.
+_config_write_if_changed() { # <path>
+  local path="$1" tmp
+  mkdir -p "$(dirname "$path")"
+  tmp="$(mktemp "$(dirname "$path")/.pide-cfg.XXXXXX")"
+  cat > "$tmp"
+  if [ -f "$path" ] && cmp -s "$tmp" "$path"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$path"
+}
+
+# Read and check the configuration: prints it on stdout. When pide.json is
+# missing, migrates an older install's files once.
+config_load() {
+  local cfg agent="$HOME/.pide/agent"
+  if [ ! -f "$PIDE_CONFIG" ]; then
+    cfg="$(config_from_legacy "$agent")"
+    [ -n "$cfg" ] || { _pide_err "no configuration at $PIDE_CONFIG; run install.sh"; return 1; }
+    config_check "$cfg" || { _pide_err "could not migrate the old configuration; run install.sh"; return 1; }
+    printf '%s\n' "$cfg" | jq . | _config_write_if_changed "$PIDE_CONFIG" || true
+    rm -f "$agent/model-hosts" "$agent/providers"
+    echo "pide: configuration moved to $PIDE_CONFIG" >&2
+  fi
+  cfg="$(cat "$PIDE_CONFIG")"
+  jq -e . > /dev/null 2>&1 <<< "$cfg" || { _pide_err "$PIDE_CONFIG is not valid JSON"; return 1; }
+  local msg
+  msg="$(config_check "$cfg" 2>&1)" || { _pide_err "$PIDE_CONFIG: $msg"; return 1; }
+  printf '%s\n' "$cfg"
+}
+
+# Generate Pi's files from the configuration (stdin): models.json, and
+# defaultProvider/defaultModel in settings.json.
+config_apply() { # <agent-dir>
+  local agent="$1" cfg
+  cfg="$(cat)"
+  config_models_json <<< "$cfg" | _config_write_if_changed "$agent/models.json" || true
+  if [ -f "$agent/settings.json" ]; then
+    jq --arg p "$(config_get .provider <<< "$cfg")" --arg m "$(config_get .model <<< "$cfg")" \
+      '.defaultProvider = $p | .defaultModel = $m' "$agent/settings.json" |
+      _config_write_if_changed "$agent/settings.json" || true
+  fi
+}
+
+# Save a new configuration (stdin) after checking it.
+_config_save() {
+  local cfg
+  cfg="$(jq . 2> /dev/null)" || { _pide_err "not valid JSON"; return 1; }
+  config_check "$cfg" || return 1
+  printf '%s\n' "$cfg" | _config_write_if_changed "$PIDE_CONFIG" || true
+}
+
+_config_show() {
+  local cfg="$1" p
+  echo "config:   $PIDE_CONFIG"
+  echo "active:   $(config_get .provider <<< "$cfg") / $(config_get .model <<< "$cfg")"
+  echo "profile:  $(jq -r '.profile // "default"' <<< "$cfg")"
+  echo "masking:  $(jq -r 'if (.maskKeys != false) then "on" else "off" end' <<< "$cfg")"
+  echo "providers:"
+  while IFS= read -r p; do
+    printf '  %-10s %s  [%s]  key %s\n' "$p" \
+      "$(jq -r --arg p "$p" '.providers[$p].url' <<< "$cfg")" \
+      "$(jq -r --arg p "$p" '(.providers[$p].models // []) | if length > 0 then join(", ") else "Pi built-in models" end' <<< "$cfg")" \
+      "$(security find-generic-password -s "pide.$p" > /dev/null 2>&1 && echo stored || echo "missing (pide keys set $p)")"
+  done < <(config_providers <<< "$cfg")
+  local extra
+  extra="$(jq -r '(.extraHosts // []) | join(" ")' <<< "$cfg")"
+  [ -z "$extra" ] || echo "extra hosts: $extra"
+}
+
+# pide config [show] | edit | set profile <name> | set mask-keys on|off
+pide_config() {
+  local cmd="${1:-show}" cfg
+  shift || true
+  case "$cmd" in
+    show)
+      cfg="$(config_load)" || return 1
+      _config_show "$cfg"
+      ;;
+    path) echo "$PIDE_CONFIG" ;;
+    edit)
+      config_load > /dev/null || return 1
+      [ -t 0 ] || { _pide_err "pide config edit needs a terminal"; return 1; }
+      local tmp
+      tmp="$(mktemp "${TMPDIR:-/tmp}/pide-config.XXXXXX")"
+      cp "$PIDE_CONFIG" "$tmp"
+      while true; do
+        "${EDITOR:-vi}" "$tmp" || { rm -f "$tmp"; _pide_err "editor failed; nothing saved"; return 1; }
+        if _config_save < "$tmp"; then
+          rm -f "$tmp"
+          echo "Saved $PIDE_CONFIG."
+          return 0
+        fi
+        printf 'Edit again? [Y/n] '
+        local answer
+        read -r answer || answer=n
+        case "$answer" in n | N | no) rm -f "$tmp"; echo "Nothing saved."; return 1 ;; esac
+      done
+      ;;
+    set)
+      cfg="$(config_load)" || return 1
+      case "${1:-}" in
+        profile)
+          [ -n "${2:-}" ] || { _pide_err "usage: pide config set profile <name>"; return 2; }
+          [ -f "$PIDE_SHARE/config/profiles/$2.json" ] ||
+            { _pide_err "unknown profile: $2 (have: $(find "$PIDE_SHARE/config/profiles" -name '*.json' -exec basename {} .json \; | sort | tr '\n' ' '))"; return 1; }
+          jq --arg v "$2" '.profile = $v' <<< "$cfg" | _config_save || return 1
+          ;;
+        mask-keys)
+          case "${2:-}" in
+            on) jq '.maskKeys = true' <<< "$cfg" | _config_save || return 1 ;;
+            off) jq '.maskKeys = false' <<< "$cfg" | _config_save || return 1 ;;
+            *) _pide_err "usage: pide config set mask-keys on|off"; return 2 ;;
+          esac
+          ;;
+        *) _pide_err "usage: pide config set profile <name> | mask-keys on|off"; return 2 ;;
+      esac
+      echo "Saved $PIDE_CONFIG."
+      ;;
+    -h | --help | help)
+      echo "usage: pide config [show] | pide config edit | pide config set profile <name> | pide config set mask-keys on|off"
+      ;;
+    *) _pide_err "unknown config command: $cmd"; return 2 ;;
+  esac
+}
+
+# pide provider list | add <name> [--url URL] [--api API] [--model ID]... |
+#                      use <name> [model] | rm <name>
+# anthropic and openai are known: --url and --api default to their APIs.
+pide_provider() {
+  local cmd="${1:-list}" cfg name
+  shift || true
+  case "$cmd" in
+    list)
+      cfg="$(config_load)" || return 1
+      _config_show "$cfg" | sed -n '/^providers:/,$p'
+      ;;
+    add)
+      name="${1:-}"
+      [ -n "$name" ] || { _pide_err "usage: pide provider add <name> [--url URL] [--api API] [--model ID]..."; return 2; }
+      shift
+      local url="" api="" models='[]'
+      case "$name" in
+        anthropic) url="https://api.anthropic.com" api="anthropic-messages" ;;
+        openai) url="https://api.openai.com/v1" api="openai-responses" ;;
+      esac
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --url) url="${2:-}"; shift 2 || { _pide_err "--url needs a value"; return 2; } ;;
+          --api) api="${2:-}"; shift 2 || { _pide_err "--api needs a value"; return 2; } ;;
+          --model) models="$(jq -c --arg m "${2:-}" '. + [$m]' <<< "$models")"; shift 2 || { _pide_err "--model needs a value"; return 2; } ;;
+          *) _pide_err "unknown option: $1"; return 2 ;;
+        esac
+      done
+      [ -n "$url" ] || { _pide_err "provider $name needs --url (e.g. https://abc-8000.proxy.runpod.net/v1)"; return 2; }
+      case "$name" in
+        anthropic | openai) ;;
+        *) [ -n "$api" ] || api="openai-completions" ;;
+      esac
+      cfg="$(config_load)" || return 1
+      jq --arg n "$name" --arg url "$url" --arg api "$api" --argjson models "$models" '
+        .providers[$n] = ({url: $url}
+          + (if $api != "" then {api: $api} else {} end)
+          + (if ($models | length) > 0 then {models: $models} else {} end))' <<< "$cfg" |
+        _config_save || return 1
+      echo "Added provider $name. Store its key: pide keys set $name; make it active: pide provider use $name <model>"
+      ;;
+    use)
+      name="${1:-}"
+      [ -n "$name" ] || { _pide_err "usage: pide provider use <name> [model]"; return 2; }
+      cfg="$(config_load)" || return 1
+      jq -e --arg n "$name" '.providers[$n]' > /dev/null <<< "$cfg" ||
+        { _pide_err "no provider $name (have: $(config_providers <<< "$cfg" | tr '\n' ' '))"; return 1; }
+      local model="${2:-}"
+      [ -n "$model" ] || model="$(jq -r --arg n "$name" '(.providers[$n].models // [])[0] // empty' <<< "$cfg")"
+      [ -n "$model" ] || { _pide_err "provider $name lists no models: pide provider use $name <model>"; return 2; }
+      jq --arg n "$name" --arg m "$model" '.provider = $n | .model = $m' <<< "$cfg" | _config_save || return 1
+      echo "Active: $name / $model"
+      ;;
+    rm)
+      name="${1:-}"
+      [ -n "$name" ] || { _pide_err "usage: pide provider rm <name>"; return 2; }
+      cfg="$(config_load)" || return 1
+      [ "$(config_get .provider <<< "$cfg")" != "$name" ] ||
+        { _pide_err "$name is the active provider; pide provider use another one first"; return 1; }
+      jq -e --arg n "$name" '.providers[$n]' > /dev/null <<< "$cfg" || { _pide_err "no provider $name"; return 1; }
+      jq --arg n "$name" 'del(.providers[$n])' <<< "$cfg" | _config_save || return 1
+      echo "Removed provider $name (its Keychain key stays: pide keys rm $name)."
+      ;;
+    -h | --help | help)
+      echo "usage: pide provider [list] | add <name> [--url URL] [--api API] [--model ID]... | use <name> [model] | rm <name>"
+      ;;
+    *) _pide_err "unknown provider command: $cmd"; return 2 ;;
+  esac
+}

@@ -21,11 +21,13 @@ setup_file() {
   echo '{"k":"secret"}' > "$HOME/.pi/agent/auth.json"
   # Keep the installed agent config: later CI steps (smoke runs) use it.
   [ -f "$HOME/.pide/agent/settings.json" ] || echo '{}' > "$HOME/.pide/agent/settings.json"
-  if [ -f "$HOME/.pide/agent/model-hosts" ]; then
-    cp "$HOME/.pide/agent/model-hosts" "$BATS_FILE_TMPDIR/model-hosts.orig"
+  if [ -f "$HOME/.pide/pide.json" ]; then
+    cp "$HOME/.pide/pide.json" "$BATS_FILE_TMPDIR/pide.json.orig"
   fi
   # Allowed hosts that resolve to loopback / private space must still be blocked.
-  printf '%s\n' localtest.me 192.168.1.1.nip.io > "$HOME/.pide/agent/model-hosts"
+  jq -n '{version: 1, provider: "runpod", model: "m",
+    providers: {runpod: {url: "https://localtest.me/v1", api: "openai-completions", models: ["m"]}},
+    extraHosts: ["192.168.1.1.nip.io"]}' > "$HOME/.pide/pide.json"
 
   # A test keychain holding a pide.* item.
   rm -f "$KEYCHAIN"
@@ -39,8 +41,8 @@ setup_file() {
 
 teardown_file() {
   security delete-keychain "$KEYCHAIN" 2> /dev/null || true
-  if [ -f "$BATS_FILE_TMPDIR/model-hosts.orig" ]; then
-    cp "$BATS_FILE_TMPDIR/model-hosts.orig" "$HOME/.pide/agent/model-hosts"
+  if [ -f "$BATS_FILE_TMPDIR/pide.json.orig" ]; then
+    cp "$BATS_FILE_TMPDIR/pide.json.orig" "$HOME/.pide/pide.json"
   fi
 }
 
@@ -149,6 +151,7 @@ write_allowed() {
 @test "write auth.json is denied" { write_denied "$HOME/.pide/agent/auth.json"; }
 @test "write pi-plan-mode.json settings is denied" { write_denied "$HOME/.pide/agent/pi-plan-mode.json"; }
 @test "write permission config.local.json is denied" { write_denied "$HOME/.pide/agent/extensions/pi-permission-system/config.local.json"; }
+@test "write ~/.pide/pide.json (providers, masking) is denied" { write_denied "$HOME/.pide/pide.json"; }
 @test "write a new global extension is denied" { write_denied "$HOME/.pide/agent/extensions/evil.ts"; }
 @test "write an index.ts into a package extension dir is denied" { write_denied "$HOME/.pide/agent/extensions/pi-permission-system/index.ts"; }
 @test "write a global subagent definition is denied" { write_denied "$HOME/.pide/agent/agents/evil.md"; }
@@ -237,7 +240,7 @@ write_allowed() {
   [[ "$output" != *sk-real-value-for-masking* ]]
 }
 
-@test "PIDE_MASK_KEYS=0 falls back to the plain key (documented fallback)" {
+@test "PIDE_MASK_KEYS=0 falls back to the plain key (pide config set mask-keys off)" {
   export PIDE_RUNPOD_API_KEY=sk-real-value-for-masking PIDE_MASK_KEYS=0
   run sb /usr/bin/printenv PIDE_RUNPOD_API_KEY
   [ "$output" = sk-real-value-for-masking ]

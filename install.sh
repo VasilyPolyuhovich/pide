@@ -101,9 +101,10 @@ ask() { # ask <prompt> <default> <check-regex>
 uninstall() {
   say "Uninstalling pide"
   # The manifest lists what install.sh created outside ~/.pide.
-  local manifest="$PIDE_HOME/install-manifest.json" dirs=""
+  local manifest="$PIDE_HOME/install-manifest.json" dirs="" items="pide.runpod pide.anthropic pide.openai"
   if [ -f "$manifest" ]; then
     dirs="$(jq -r '.createdDirs[]?' "$manifest")"
+    items="$(jq -r '(.keychainServices // [])[]' "$manifest" | tr '\n' ' ')"
   fi
   if [ -L "$LINK_DIR/pide" ]; then
     run rm -f "$LINK_DIR/pide"
@@ -122,7 +123,7 @@ uninstall() {
     fi
   done <<< "$dirs"
   local item
-  for item in pide.runpod pide.anthropic pide.openai; do
+  for item in $items; do
     security find-generic-password -s "$item" > /dev/null 2>&1 || continue
     if interactive && [ "$(ask "Delete Keychain item $item?" n '^[yYnN]$')" = y ]; then
       run security delete-generic-password -s "$item" > /dev/null
@@ -153,23 +154,45 @@ xcode-select -p > /dev/null 2>&1 || die "Xcode Command Line Tools missing: run x
 command -v jq > /dev/null || die "jq missing (ships with macOS 15)"
 [ "$DRY" -eq 1 ] && say "Dry run: nothing will be changed"
 
-# Model endpoint: flags, then the existing config, then a prompt.
+# Configuration (~/.pide/pide.json, lib/config.sh): kept when it exists, or
+# migrated from an older install; otherwise the vLLM endpoint comes from the
+# flags or a prompt. --model-host / --model-id update the "runpod" provider
+# and make it active.
+# shellcheck disable=SC2317,SC2329  # called by lib/config.sh
+_pide_err() { echo "install.sh: $*" >&2; }
+# shellcheck source=lib/config.sh
+. "$REPO/lib/config.sh"
+CONFIG_FILE="$PIDE_HOME/pide.json"
 host_re='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$'
-if [ -z "$MODEL_HOST" ] && [ -f "$AGENT/model-hosts" ]; then
-  MODEL_HOST="$(grep -v '^#' "$AGENT/model-hosts" | head -1 || true)"
+CONFIG_JSON=""
+if [ -f "$CONFIG_FILE" ]; then
+  CONFIG_JSON="$(cat "$CONFIG_FILE")"
+else
+  CONFIG_JSON="$(config_from_legacy "$AGENT")"
 fi
-if [ -z "$MODEL_ID" ] && [ -f "$AGENT/settings.json" ]; then
-  MODEL_ID="$(jq -r '.defaultModel // empty' "$AGENT/settings.json")"
+if [ -z "$CONFIG_JSON" ] || [ -n "$MODEL_HOST$MODEL_ID" ]; then
+  if [ -n "$CONFIG_JSON" ]; then
+    [ -n "$MODEL_HOST" ] || MODEL_HOST="$(jq -r '.providers.runpod.url // empty | capture("^https?://(?<h>[^/]+)").h' <<< "$CONFIG_JSON")"
+    [ -n "$MODEL_ID" ] || MODEL_ID="$(jq -r '(.providers.runpod.models // [])[0] // empty' <<< "$CONFIG_JSON")"
+  fi
+  if [ -z "$MODEL_HOST" ] && interactive; then
+    MODEL_HOST="$(ask "vLLM host (exact, e.g. abc123-8000.proxy.runpod.net)" "" "$host_re")"
+  fi
+  if [ -z "$MODEL_ID" ] && interactive; then
+    MODEL_ID="$(ask "Model id served by vLLM" "" '^[^[:space:]]+$')"
+  fi
+  [ -n "$MODEL_HOST" ] || die "model host needed: --model-host HOST"
+  [ -n "$MODEL_ID" ] || die "model id needed: --model-id ID"
+  printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an exact host name: $MODEL_HOST"
+  CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --arg url "https://$MODEL_HOST/v1" --arg m "$MODEL_ID" '
+    {version: 1, profile: "default", maskKeys: true} + ($c // {})
+    | .providers.runpod = {url: $url, api: "openai-completions", models: [$m]}
+    | .provider = "runpod" | .model = $m')"
 fi
-if [ -z "$MODEL_HOST" ] && interactive; then
-  MODEL_HOST="$(ask "vLLM host (exact, e.g. abc123-8000.proxy.runpod.net)" "" "$host_re")"
-fi
-if [ -z "$MODEL_ID" ] && interactive; then
-  MODEL_ID="$(ask "Model id served by vLLM" "" '^[^[:space:]]+$')"
-fi
-[ -n "$MODEL_HOST" ] || die "model host needed: --model-host HOST"
-[ -n "$MODEL_ID" ] || die "model id needed: --model-id ID"
-printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an exact host name: $MODEL_HOST"
+config_check "$CONFIG_JSON" || die "invalid configuration in $CONFIG_FILE: fix it (pide config edit) or remove the file"
+ACTIVE="$(config_get .provider <<< "$CONFIG_JSON")"
+ACTIVE_MODEL="$(config_get .model <<< "$CONFIG_JSON")"
+ACTIVE_URL="$(jq -r --arg p "$ACTIVE" '.providers[$p].url' <<< "$CONFIG_JSON")"
 
 # ---------------------------------------------------------------------------
 say "Copying pide files to $SHARE"
@@ -255,28 +278,22 @@ packages_json="$({
   for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done
   printf '%s\n' "$SHARE/extensions"
 } | jq -R . | jq -s .)"
-jq -n --argjson packages "$packages_json" --arg model "$MODEL_ID" --arg skills "$SHARE/skills" '{
+jq . <<< "$CONFIG_JSON" | write_file "$CONFIG_FILE" 0644
+jq -n --argjson packages "$packages_json" --arg provider "$ACTIVE" --arg model "$ACTIVE_MODEL" --arg skills "$SHARE/skills" '{
   packages: $packages,
   skills: [$skills],
-  defaultProvider: "runpod",
+  defaultProvider: $provider,
   defaultModel: $model,
   defaultProjectTrust: "never"
 }' | write_file "$AGENT/settings.json" 0644
-
-jq -n --arg host "$MODEL_HOST" --arg model "$MODEL_ID" '{
-  providers: {
-    runpod: {
-      name: "RunPod vLLM",
-      baseUrl: ("https://" + $host + "/v1"),
-      api: "openai-completions",
-      apiKey: "$PIDE_RUNPOD_API_KEY",
-      models: [{ id: $model }]
-    }
-  }
-}' | write_file "$AGENT/models.json" 0644
-
-printf '%s\n' "$MODEL_HOST" | write_file "$AGENT/model-hosts" 0644
-printf 'runpod\n' | write_file "$AGENT/providers" 0644
+config_models_json <<< "$CONFIG_JSON" | write_file "$AGENT/models.json" 0644
+# Files of installs before pide.json; their content is now in it.
+for f in model-hosts providers; do
+  if [ -e "$AGENT/$f" ]; then
+    run rm -f "$AGENT/$f"
+    changed "$AGENT/$f (removed)"
+  fi
+done
 write_file "$AGENT/extensions/pi-permission-system/config.json" 0644 < "$REPO/config/permissions/config.json"
 write_file "$PIDE_HOME/config/cortexkit/aft.jsonc" 0644 < "$REPO/config/aft/aft.jsonc"
 
@@ -295,8 +312,10 @@ if [ "$(readlink "$LINK_DIR/pide" 2> /dev/null)" != "$SHARE/bin/pide" ]; then
   run ln -sfn "$SHARE/bin/pide" "$LINK_DIR/pide"
   changed "$LINK_DIR/pide"
 fi
-jq -n --argjson dirs "$created_dirs" --arg link "$LINK_DIR/pide" \
-  '{createdDirs: $dirs, links: [$link], keychainServices: ["pide.runpod", "pide.anthropic", "pide.openai"]}' |
+providers_json="$(config_providers <<< "$CONFIG_JSON" | jq -R . | jq -s .)"
+jq -n --argjson dirs "$created_dirs" --arg link "$LINK_DIR/pide" --argjson providers "$providers_json" \
+  '{createdDirs: $dirs, links: [$link],
+    keychainServices: (["runpod", "anthropic", "openai"] + $providers | unique | map("pide." + .))}' |
   write_file "$PIDE_HOME/install-manifest.json" 0644
 case ":$PATH:" in
   *":$LINK_DIR:"*) ;;
@@ -305,13 +324,13 @@ esac
 
 # ---------------------------------------------------------------------------
 key_status="present"
-if ! security find-generic-password -s pide.runpod > /dev/null 2>&1; then
+if ! security find-generic-password -s "pide.$ACTIVE" > /dev/null 2>&1; then
   key_status="missing"
   if interactive && [ "$DRY" -eq 0 ]; then
-    say "Store the RunPod API key in the Keychain (input is hidden)"
+    say "Store the $ACTIVE API key in the Keychain (input is hidden)"
     # -w as the last option makes security prompt for the value itself, so
     # the key never appears in argv or shell history.
-    if security add-generic-password -s pide.runpod -a pide -U -w; then
+    if security add-generic-password -s "pide.$ACTIVE" -a pide -l "pide $ACTIVE API key" -U -w; then
       key_status="stored"
     fi
   fi
@@ -325,11 +344,12 @@ fi
 cat << EOF
     pide home:    $PIDE_HOME
     launcher:     $LINK_DIR/pide
-    model:        $MODEL_ID at https://$MODEL_HOST/v1
-    RunPod key:   $key_status in Keychain (item pide.runpod)
+    config:       $CONFIG_FILE  (pide config; pide provider add|use)
+    model:        $ACTIVE / $ACTIVE_MODEL at $ACTIVE_URL
+    API key:      $key_status in Keychain (item pide.$ACTIVE)
 EOF
 if [ "$key_status" = missing ]; then
-  echo "    add it later: pide keys set runpod"
+  echo "    add it later: pide keys set $ACTIVE"
 fi
 echo "    check:        pide doctor"
 echo "    next:         cd <project> && pide"

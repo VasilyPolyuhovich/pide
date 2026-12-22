@@ -1,27 +1,27 @@
 #!/bin/bash
 # pide keys: manage provider API keys in the macOS Keychain, outside the
 # sandbox. Items are generic passwords "pide.<provider>"; pide exports them
-# as PIDE_<PROVIDER>_API_KEY at launch (lib/launch.sh, DECISIONS 4.3).
+# as PIDE_<PROVIDER>_API_KEY at launch, masked inside the sandbox
+# (lib/launch.sh, DECISIONS 4.3). The default provider is the active one.
 #
 #   pide keys list            configured providers and whether a key is stored
 #   pide keys set [provider]  store or replace a key (security prompts for it)
 #   pide keys rm [provider]   delete a stored key
 #
-# Only providers listed in ~/.pide/agent/providers can be managed: a key for
-# a provider Pi is not configured for would only widen what the sandbox sees.
+# Only providers in ~/.pide/pide.json can be managed (pide provider add): a
+# key for a provider Pi is not configured for would only widen what the
+# sandbox sees.
 
 _keys_providers() {
-  local f="$HOME/.pide/agent/providers" p
-  [ -f "$f" ] || return 0
-  while IFS= read -r p || [ -n "$p" ]; do
-    case "$p" in runpod | anthropic | openai) echo "$p" ;; esac
-  done < "$f"
+  local cfg
+  cfg="$(config_load 2> /dev/null)" || return 0
+  config_providers <<< "$cfg"
 }
 
 _keys_check_provider() {
   local p="$1"
   if ! _keys_providers | grep -qx -- "$p"; then
-    _pide_err "provider '$p' is not configured (configured: $(_keys_providers | tr '\n' ' '))"
+    _pide_err "provider '$p' is not configured (configured: $(_keys_providers | tr '\n' ' ')); add it: pide provider add $p"
     return 1
   fi
 }
@@ -40,10 +40,10 @@ pide_keys() {
           echo "$provider  missing   (pide keys set $provider)"
         fi
       done < <(_keys_providers)
-      [ "$any" -eq 1 ] || echo "No providers configured. Run install.sh."
+      [ "$any" -eq 1 ] || echo "No providers configured. Run install.sh or pide provider add."
       ;;
     set)
-      provider="${1:-runpod}"
+      provider="${1:-$(config_load 2> /dev/null | config_get .provider)}"
       _keys_check_provider "$provider" || return 1
       [ -t 0 ] || { _pide_err "pide keys set needs a terminal: the key is typed at security's prompt"; return 1; }
       echo "Paste the $provider API key at the prompt (input is hidden)."
@@ -54,7 +54,7 @@ pide_keys() {
       echo "Stored pide.$provider in the login Keychain."
       ;;
     rm)
-      provider="${1:-runpod}"
+      provider="${1:-$(config_load 2> /dev/null | config_get .provider)}"
       _keys_check_provider "$provider" || return 1
       if security delete-generic-password -s "pide.$provider" > /dev/null 2>&1; then
         echo "Removed pide.$provider."

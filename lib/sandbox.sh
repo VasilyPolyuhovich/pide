@@ -8,11 +8,13 @@
 # never loosen the base filesystem policy. Model hosts must be exact host names
 # (optionally with :port), never wildcards. Requires jq (/usr/bin/jq on macOS 15+).
 #
-# Provider keys (PIDE_*_API_KEY) are masked (M10): inside the sandbox they
-# hold a per-session sentinel; srt's proxy terminates TLS to the model
-# host(s) only and puts the real value back on requests to them. Registries
-# are tunnelled untouched. PIDE_MASK_KEYS=0 falls back to plain environment
-# injection (the key then is readable inside the sandbox).
+# Provider keys are masked (M10): SANDBOX_KEYS is a JSON list
+# [{"name": "PIDE_RUNPOD_API_KEY", "hosts": ["abc-8000.proxy.runpod.net"]}]
+# (lib/config.sh config_mask_spec). Inside the sandbox each variable holds a
+# per-session sentinel; srt's proxy terminates TLS to those hosts only and
+# puts the real value back on requests to its own provider's host. Other
+# hosts (registries) are tunnelled untouched. An empty list, or
+# PIDE_MASK_KEYS=0, means plain environment injection.
 
 SANDBOX_HOST_RE='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$'
 
@@ -41,7 +43,8 @@ sandbox_render() {
     --slurpfile profile "$profile" \
     --argjson hosts "$hosts_json" \
     --arg tmpdir "$tmpdir" \
-    --arg mask "${PIDE_MASK_KEYS:-1}" '
+    --arg mask "${PIDE_MASK_KEYS:-1}" \
+    --argjson keys "${SANDBOX_KEYS:-[]}" '
     $base[0] as $b | $profile[0] as $p
     | (["description", "network", "extraDenyRead", "extraDenyWrite"]) as $allowed
     | ($p | keys - $allowed) as $unknown
@@ -73,14 +76,14 @@ sandbox_render() {
           deniedResolvedAddresses: $b.network.deniedResolvedAddresses
         }
       }
-    | if $mask != "0" and ($hosts | length) > 0 and $p.network != "none" then
+    | ([$keys[].hosts[]] | unique) as $masked
+    | if $mask != "0" and ($keys | length) > 0 and $p.network != "none" then
         .network.tlsTerminate = {
-          excludeDomains: [.network.allowedDomains[] | select(. as $d | $hosts | index($d) | not)]
+          # srt domain patterns take no port and no IPv4 literal.
+          excludeDomains: ([.network.allowedDomains[] | sub(":[0-9]+$"; "")
+            | select(test("^[0-9.]+$") | not) | select(. as $d | $masked | index($d) | not)] | unique)
         }
-        | .credentials = {
-            envVars: [("PIDE_RUNPOD_API_KEY", "PIDE_ANTHROPIC_API_KEY", "PIDE_OPENAI_API_KEY")
-              | {name: ., mode: "mask", injectHosts: ($hosts | map(sub(":[0-9]+$"; "")) | unique)}]
-          }
+        | .credentials = {envVars: [$keys[] | {name, mode: "mask", injectHosts: .hosts}]}
       else . end
   '
 }

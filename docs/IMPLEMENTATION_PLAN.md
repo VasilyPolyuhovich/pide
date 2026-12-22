@@ -81,7 +81,7 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 **Files:** `bin/pide`
 
 - [x] Sets `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` (`~/.pide/state/sessions`, because the agent dir is read-only), `PI_OFFLINE=1`, cache env vars (DECISIONS C10), `REMEMBER_GLOBAL_DIR`, `AFT_*`; builds the srt settings file in `$TMPDIR` (mode 0600); runs `srt --settings … -- pi "$@"` in the foreground, not `exec`, so an EXIT trap removes the settings file. The `--` is required: srt's own `-c`, `-s`, `-d` would otherwise take Pi's flags (`pi -c`)
-- [x] Model hosts from `~/.pide/agent/model-hosts` (one per line); writable state/cache dirs are created before the sandbox starts
+- [x] Model hosts from the providers in `~/.pide/pide.json` (was `agent/model-hosts`, migrated); writable state/cache dirs are created before the sandbox starts
 - [x] Refuses to start when `srt` is missing (no unsandboxed fallback)
 - [x] Unit tests (`tests/bats/pide_launcher.bats`, fake toolchain): argv correct; key never in argv; settings file 0600 and removed on exit and on failure; umask unchanged; profile name validated
 - [x] CI: `bin/pide --version` runs the real Pi inside srt

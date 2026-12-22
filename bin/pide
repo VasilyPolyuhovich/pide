@@ -1,14 +1,16 @@
 #!/bin/bash
 # pide: start the Pi coding agent inside the srt sandbox.
 #
-#   pide [pi arguments...]
-#   pide trust [--yes] [dir] | pide untrust [dir] | pide trust --list
+#   pide [--profile <name>] [pi arguments...]
+#   pide config [show] | edit | set profile <name> | set mask-keys on|off
+#   pide provider [list] | add <name> ... | use <name> [model] | rm <name>
 #   pide keys [list] | pide keys set [provider] | pide keys rm [provider]
-#   pide doctor
+#   pide trust [--yes] [dir] | pide untrust [dir] | pide trust --list
+#   pide doctor | pide init <python|typescript> [dir] | pide new-extension <name>
 #
-# Renders the srt settings from the base policy and the active profile
-# (PIDE_PROFILE, default "default") plus the model hosts listed in
-# ~/.pide/agent/model-hosts, then runs `srt --settings <file> -- pi ...`.
+# Settings live in one file, ~/.pide/pide.json (lib/config.sh). At each start
+# pide generates Pi's model files and the srt policy from it (base policy +
+# profile + the providers' hosts), then runs `srt --settings <file> -- pi ...`.
 # There is no unsandboxed fallback: without srt, pide refuses to start.
 set -euo pipefail
 
@@ -65,7 +67,18 @@ case "${1:-}" in
     pide_new_extension "$@" || status=$?
     exit "$status"
     ;;
+  config | provider)
+    # shellcheck source=lib/config.sh
+    . "$PIDE_SHARE/lib/config.sh"
+    cmd="$1"
+    shift
+    status=0
+    "pide_$cmd" "$@" || status=$?
+    exit "$status"
+    ;;
   keys)
+    # shellcheck source=lib/config.sh
+    . "$PIDE_SHARE/lib/config.sh"
     # shellcheck source=lib/keys.sh
     . "$PIDE_SHARE/lib/keys.sh"
     shift
@@ -75,8 +88,8 @@ case "${1:-}" in
     ;;
 esac
 
-# --profile <name> (first argument) picks config/profiles/<name>.json; the
-# same as PIDE_PROFILE=<name>.
+# --profile <name> (first argument) overrides the configured profile
+# (config/profiles/<name>.json) for this run.
 if [ "${1:-}" = "--profile" ]; then
   [ $# -ge 2 ] || { echo "pide: --profile needs a name (default, strict)" >&2; exit 2; }
   export PIDE_PROFILE="$2"
