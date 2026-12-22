@@ -444,3 +444,17 @@ FAKE
   [[ "$output" == *"unknown profile: nope"* ]]
   [ ! -f "$REC/argv" ]
 }
+
+@test "pide doctor names every requirement R1-R9" {
+  run "$ROOT/bin/pide" doctor
+  for r in R1 R2 R3 R4 R5 R6 R7 R8 R9; do
+    [[ "$output" == *" $r "* ]] || { echo "no line for $r"; return 1; }
+  done
+}
+
+@test "pide doctor fails R7 when no skills are configured" {
+  jq 'del(.skills)' "$HOME/.pide/agent/settings.json" > "$TMP/s.json" && mv "$TMP/s.json" "$HOME/.pide/agent/settings.json"
+  run "$ROOT/bin/pide" doctor
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL  R7"* ]]
+}
