@@ -1,0 +1,9 @@
+{
+  "name": "__NAME__",
+  "private": true,
+  "type": "module",
+  "description": "Pi extension __NAME__ (created by pide new-extension).",
+  "keywords": ["pi-package"],
+  "pi": { "extensions": ["./index.ts"] },
+  "scripts": { "test": "node --test" }
+}

@@ -386,3 +386,37 @@ FAKE
   [ "$status" -eq 2 ]
   [[ "$output" == *"usage: pide init"* ]]
 }
+
+@test "pide new-extension scaffolds source, test and manifest in the agent extensions dir" {
+  run "$ROOT/bin/pide" new-extension my-guard
+  [ "$status" -eq 0 ]
+  d="$HOME/.pide/agent/extensions/my-guard"
+  for f in package.json index.ts lib.ts lib.test.ts README.md; do [ -f "$d/$f" ]; done
+  [ "$(jq -r '.pi.extensions[0]' "$d/package.json")" = ./index.ts ]
+  [ "$(jq -r .name "$d/package.json")" = my-guard ]
+  grep -q 'name: "my_guard"' "$d/index.ts"
+  ! grep -rq '__NAME__\|__TOOL__' "$d"
+  [ ! -f "$REC/argv" ]
+}
+
+@test "pide new-extension --dir creates the extension elsewhere" {
+  run "$ROOT/bin/pide" new-extension demo --dir "$HOME/src"
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/src/demo/index.ts" ]
+}
+
+@test "pide new-extension rejects invalid names" {
+  for bad in My-Ext "a--b" "-x" "x-" "a/b" ""; do
+    run "$ROOT/bin/pide" new-extension "$bad"
+    [ "$status" -eq 2 ]
+  done
+}
+
+@test "pide new-extension never overwrites" {
+  mkdir -p "$HOME/.pide/agent/extensions/taken"
+  echo mine > "$HOME/.pide/agent/extensions/taken/index.ts"
+  run "$ROOT/bin/pide" new-extension taken
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not overwriting"* ]]
+  [ "$(cat "$HOME/.pide/agent/extensions/taken/index.ts")" = mine ]
+}

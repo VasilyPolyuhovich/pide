@@ -203,7 +203,8 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ### Task 5.3: Template and scaffold
 **Files:** `extensions/template/**`, `pide new-extension`
-- [ ] Tests: creates source + test + manifest entry; rejects invalid names; refuses to overwrite
+- [x] `pide new-extension <name> [--dir]` from `templates/extension/` (tool + guard, pure `lib.ts`, `node --test`); loads in Pi (checked locally, scaffold tests run in CI)
+- [x] Tests: creates source + test + manifest entry; rejects invalid names; refuses to overwrite
 
 ---
 

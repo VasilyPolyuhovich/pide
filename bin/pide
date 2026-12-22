@@ -57,6 +57,14 @@ case "${1:-}" in
     pide_init "$@" || status=$?
     exit "$status"
     ;;
+  new-extension)
+    # shellcheck source=lib/new_extension.sh
+    . "$PIDE_SHARE/lib/new_extension.sh"
+    shift
+    status=0
+    pide_new_extension "$@" || status=$?
+    exit "$status"
+    ;;
   keys)
     # shellcheck source=lib/keys.sh
     . "$PIDE_SHARE/lib/keys.sh"
