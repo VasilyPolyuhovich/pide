@@ -9,14 +9,14 @@ runs inside a sandbox. Start it with `pide`.
 ## Install
 
 ```sh
-git clone https://github.com/VasilyPolyuhovich/pide.git
-cd pide
-./install.sh --dry-run          # show what would happen, change nothing
-./install.sh                    # asks for the vLLM host, model id and API key
+git clone https://github.com/VasilyPolyuhovich/pide.git && cd pide
+./install.sh            # asks for the vLLM host, the model id and the API key
+cd ~/code/my-project && pide
 ```
 
-Non-interactive: `./install.sh --yes --model-host abc-8000.proxy.runpod.net --model-id Qwen/Qwen3-Coder`
-(then store the key: `pide keys set runpod`; `pide keys list` shows what is stored).
+`./install.sh --dry-run` shows what would happen and changes nothing.
+Non-interactive: `./install.sh --yes --model-host abc-8000.proxy.runpod.net --model-id Qwen/Qwen3-Coder`,
+then `pide keys set` for the key.
 
 Everything goes into `~/.pide` and one link `~/.local/bin/pide`.
 Your own `~/.pi` and `~/.config` are not touched.
@@ -24,13 +24,33 @@ Your own `~/.pi` and `~/.config` are not touched.
 ## Use
 
 ```sh
-cd ~/code/my-project
 pide                 # Pi TUI inside the sandbox
 pide --print "..."   # one-shot
+pide doctor          # check the installation
 ```
 
 `pide` refuses to start in your home directory (or `~/.pide`, `~/Library`,
 `~/.local`, `~/.config`): the agent may write anywhere in the directory it starts in.
+
+## Configuration
+
+All settings are in one file, `~/.pide/pide.json`. pide generates Pi's
+model files and the sandbox policy from it at every start; the agent
+cannot change it.
+
+```sh
+pide config                                   # show it (and which keys are stored)
+pide provider add anthropic                   # anthropic and openai are known
+pide provider add qwen --url https://abc-8000.proxy.runpod.net/v1 --model Qwen/Qwen3-Coder
+pide keys set anthropic                       # key into the Keychain (hidden prompt)
+pide provider use anthropic claude-sonnet-5-5 # the active provider and model
+pide config set profile strict                # sandbox profile (see Profiles)
+pide config edit                              # edit the file in $EDITOR, checked before saving
+```
+
+Several providers can be configured; one is active. Pi's `/model` can switch
+between them in a session (every configured provider's host is reachable),
+and each key goes only to its own provider.
 
 ### Project trust
 
@@ -81,14 +101,13 @@ agent cannot write that directory, so only you add extensions.
 - **Git remotes:** `git clone`, `git init`, `push` and `pull` do not work inside
   `pide` (no write to `.git/config`, no network to git hosts). Run them in a
   normal terminal; `git add/commit/diff/log` work inside.
-- **Settings do not persist:** `/model`, `/settings` and Pi's trust prompt cannot
-  save (the agent config is read-only). Change the default model with
-  `./install.sh --model-id ...`.
+- **Settings do not persist from inside Pi:** `/model`, `/settings` and Pi's
+  trust prompt cannot save (the agent config is read-only). Change the default
+  with `pide provider use`, trust with `pide trust`.
 - **Model on a private network** (LAN, Tailscale, `localhost`) is blocked by the
   sandbox; the model host must have a public address (RunPod proxy works).
 - **Other Python versions:** uv cannot download interpreters inside the
   sandbox; projects use the toolchain Python 3.13.
-- **API key in the environment:** see below.
 
 ## What you get
 
@@ -101,9 +120,9 @@ agent cannot write that directory, so only you add extensions.
   `.env*`, `*.pem`, `*.key`; writes only to the project, `$TMPDIR` and pide's
   state; no writes to git hooks, `.git/config` or agent config; network only to
   the model host and package registries.
-- API key in the Keychain (`pide.runpod`), given to Pi at launch.
-  Known limit: commands inside the sandbox can read it from the environment;
-  the network allowlist limits where it can go ([DECISIONS §4.3](docs/DECISIONS.md)).
+- API keys in the Keychain (`pide.<provider>`). Inside the sandbox each key
+  is a placeholder; srt's proxy puts the real key on requests to that
+  provider's host only ([DECISIONS §4.3](docs/DECISIONS.md)).
 
 ## Documentation
 

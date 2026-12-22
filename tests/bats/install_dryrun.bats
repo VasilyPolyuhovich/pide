@@ -25,6 +25,7 @@ teardown() {
   [ -z "$(ls -A "$HOME")" ]
   [[ "$output" == *"would write: $HOME/.pide/agent/settings.json"* ]]
   [[ "$output" == *"would write: $HOME/.pide/agent/models.json"* ]]
+  [[ "$output" == *"would write: $HOME/.pide/pide.json"* ]]
   [[ "$output" == *"install --locked"* ]]
   [[ "$output" == *"npm ci --ignore-scripts"* ]]
   [[ "$output" == *"Dry run finished"* ]]

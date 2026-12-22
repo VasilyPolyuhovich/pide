@@ -110,30 +110,37 @@ pide_doctor() {
     _fail R9 "extension template missing: $PIDE_SHARE/templates/extension"
   fi
 
-  # Model and keys
-  local host model
-  host="$(grep -v '^#' "$agent/model-hosts" 2> /dev/null | head -1)"
-  model="$(jq -r '.defaultModel // empty' "$agent/settings.json" 2> /dev/null)"
-  if [ -n "$host" ] && [ -n "$model" ]; then
-    _ok cfg "model $model at $host"
-  else
-    _fail cfg "no model host or default model; re-run install.sh"
-  fi
-  while IFS= read -r p; do
-    case "$p" in runpod | anthropic | openai) ;; *) continue ;; esac
-    if security find-generic-password -s "pide.$p" > /dev/null 2>&1; then
-      _ok key "pide.$p stored in Keychain"
-    else
-      _warn key "pide.$p missing: pide keys set $p"
-    fi
-  done < <(cat "$agent/providers" 2> /dev/null)
-  if [ -n "$host" ]; then
+  # Configuration, model and keys (~/.pide/pide.json)
+  # shellcheck source=lib/config.sh
+  . "$PIDE_SHARE/lib/config.sh"
+  local cfg url active cfg_msg
+  cfg_msg="$(config_load 2>&1 > /dev/null)" || true
+  if cfg="$(config_load 2> /dev/null)"; then
+    active="$(config_get .provider <<< "$cfg")"
+    url="$(jq -r --arg p "$active" '.providers[$p].url' <<< "$cfg")"
+    _ok cfg "$PIDE_CONFIG: $active / $(config_get .model <<< "$cfg") at $url"
+    while IFS= read -r p; do
+      if security find-generic-password -s "pide.$p" > /dev/null 2>&1; then
+        _ok key "pide.$p stored in Keychain"
+      else
+        _warn key "pide.$p missing: pide keys set $p"
+      fi
+      case "$(jq -r --arg p "$p" '.providers[$p].url' <<< "$cfg")" in
+        http://*) _warn key "provider $p uses plain http: its key is not masked and travels unencrypted" ;;
+      esac
+    done < <(config_providers <<< "$cfg")
+    [ "$(jq -r '.maskKeys != false' <<< "$cfg")" = true ] ||
+      _warn key "key masking is off (pide config set mask-keys on)"
+    local probe="${url%/}/models"
+    case "$url" in */v1 | */v1/) ;; *) probe="${url%/}/v1/models" ;; esac
     local code
-    code="$(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 8 "https://$host/v1/models" || true)"
+    code="$(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$probe" || true)"
     case "$code" in
       200 | 401 | 403) _ok net "model endpoint answers (HTTP $code)" ;;
-      *) _warn net "model endpoint https://$host/v1 not answering (HTTP ${code:-none}); is the server running?" ;;
+      *) _warn net "model endpoint $url not answering (HTTP ${code:-none}); is the server running?" ;;
     esac
+  else
+    _fail cfg "${cfg_msg#pide: }"
   fi
 
   # R4: live sandbox probe, from a scratch dir (pide refuses $HOME)

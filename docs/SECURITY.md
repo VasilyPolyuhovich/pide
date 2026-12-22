@@ -48,7 +48,7 @@ that such an agent cannot:
 - **Key masking depends on srt's TLS termination** (experimental in srt).
   Pi and every process in the sandbox hold only a sentinel; the real key is
   added by srt's proxy, outside the sandbox, on requests to the model host.
-  `PIDE_MASK_KEYS=0` turns this off (then the key is readable inside the
+  `pide config set mask-keys off` turns this off (then the key is readable inside the
   sandbox, though still removed from agent commands by `env-scrub`).
 - **The model endpoint is an exfiltration channel** by nature: whatever the
   agent reads can be sent in a prompt. Keep secrets out of the project.

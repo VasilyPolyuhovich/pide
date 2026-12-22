@@ -111,6 +111,8 @@ has() { # has <jq-array-path> <value>
 
 @test "output has only srt top-level keys" {
   render_default
+  [ "$(jq -r 'keys | join(",")' "$TMP/out.json")" = "allowPty,filesystem,network" ]
+  SANDBOX_KEYS='[{"name": "PIDE_RUNPOD_API_KEY", "hosts": ["llm.example.com"]}]' render_default
   [ "$(jq -r 'keys | join(",")' "$TMP/out.json")" = "allowPty,credentials,filesystem,network" ]
 }
 
@@ -170,17 +172,19 @@ has() { # has <jq-array-path> <value>
   done
 }
 
-@test "provider keys are masked, injected only at the model host (port dropped), registries not terminated" {
-  run sandbox_render "$ROOT/config/sandbox/base.json" "$ROOT/config/profiles/default.json" llm.example.com:8000
+@test "each key is masked only at its own host; registries and other hosts are not terminated" {
+  export SANDBOX_KEYS='[{"name": "PIDE_RUNPOD_API_KEY", "hosts": ["llm.example.com"]}, {"name": "PIDE_ANTHROPIC_API_KEY", "hosts": ["api.anthropic.com"]}]'
+  run sandbox_render "$ROOT/config/sandbox/base.json" "$ROOT/config/profiles/default.json" llm.example.com:8000 api.anthropic.com plain.example.com
   [ "$status" -eq 0 ]
-  [ "$(jq -c '[.credentials.envVars[] | .name]' <<< "$output")" = '["PIDE_RUNPOD_API_KEY","PIDE_ANTHROPIC_API_KEY","PIDE_OPENAI_API_KEY"]' ]
+  [ "$(jq -c '[.credentials.envVars[] | .name]' <<< "$output")" = '["PIDE_RUNPOD_API_KEY","PIDE_ANTHROPIC_API_KEY"]' ]
   [ "$(jq -c '[.credentials.envVars[] | .mode] | unique' <<< "$output")" = '["mask"]' ]
-  [ "$(jq -c '.credentials.envVars[0].injectHosts' <<< "$output")" = '["llm.example.com"]' ]
-  [ "$(jq -c '.network.tlsTerminate.excludeDomains' <<< "$output")" = '["registry.npmjs.org","pypi.org","files.pythonhosted.org"]' ]
+  [ "$(jq -c '.credentials.envVars[1].injectHosts' <<< "$output")" = '["api.anthropic.com"]' ]
+  [ "$(jq -c '.network.tlsTerminate.excludeDomains' <<< "$output")" = '["files.pythonhosted.org","plain.example.com","pypi.org","registry.npmjs.org"]' ]
   [ "$(jq -c '.credentials.allowPlaintextInject // false' <<< "$output")" = false ]
 }
 
 @test "PIDE_MASK_KEYS=0 renders plain env injection, no TLS termination" {
+  export SANDBOX_KEYS='[{"name": "PIDE_RUNPOD_API_KEY", "hosts": ["llm.example.com"]}]'
   PIDE_MASK_KEYS=0 run sandbox_render "$ROOT/config/sandbox/base.json" "$ROOT/config/profiles/default.json" llm.example.com
   [ "$status" -eq 0 ]
   [ "$(jq -c 'has("credentials"), (.network | has("tlsTerminate"))' <<< "$output" | tr -d '\n')" = falsefalse ]

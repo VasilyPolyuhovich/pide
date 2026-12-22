@@ -27,10 +27,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT/backup" "$HOME/.ssh"
 echo secret > "$HOME/.ssh/id_smoke"
 
-cp "$AGENT/models.json" "$AGENT/settings.json" "$AGENT/model-hosts" "$OUT/backup/"
+cp "$HOME/.pide/pide.json" "$AGENT/models.json" "$AGENT/settings.json" "$OUT/backup/"
 # shellcheck disable=SC2317,SC2329  # called by the EXIT trap (0.9 vs 0.10+ code)
 restore() {
-  cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$OUT/backup/model-hosts" "$AGENT/"
+  cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$AGENT/"
+  cp "$OUT/backup/pide.json" "$HOME/.pide/pide.json"
 }
 trap restore EXIT
 
@@ -42,13 +43,14 @@ export PIDE_RUNPOD_API_KEY="sk-smoke-must-not-leak"
 # NO_PROXY, so a literal loopback URL would go direct (and be denied).
 # localtest.me resolves to 127.0.0.1; the proxy allows that only because the
 # IP literal on this port is allow-listed too (srt resolved-address check).
-write_models() { # <scheme>: http (literal key) or https (the masked env key, M10)
-  local key='mock-key'
-  # shellcheck disable=SC2016  # literal: Pi expands $PIDE_RUNPOD_API_KEY itself
-  if [ "$1" = https ]; then key='$PIDE_RUNPOD_API_KEY'; fi
-  jq -n --arg url "$1://localtest.me:$PORT/v1" --arg key "$key" \
-    '{providers: {mock: {baseUrl: $url, api: "openai-completions", apiKey: $key, models: [{id: "mock-model"}]}}}' \
-    > "$AGENT/models.json"
+# pide.json for the mock (pide generates Pi's models.json from it). The
+# provider is "runpod", so the key is PIDE_RUNPOD_API_KEY: over https it is
+# masked (M10), over plain http it is not (and the mock ignores it).
+write_models() { # <scheme>: http or https
+  jq -n --arg url "$1://localtest.me:$PORT/v1" --arg ip "127.0.0.1:$PORT" '{version: 1,
+    provider: "runpod", model: "mock-model",
+    providers: {runpod: {url: $url, api: "openai-completions", models: ["mock-model"]}},
+    extraHosts: [$ip]}' > "$HOME/.pide/pide.json"
 }
 write_models http
 
@@ -68,8 +70,6 @@ make_test_ca() {
   openssl x509 -req -in "$ca/srv.csr" -CA "$ca/ca.pem" -CAkey "$ca/ca.key" -CAcreateserial \
     -out "$ca/srv.pem" -days 1 -extfile "$ca/ext.cnf" 2> /dev/null
 }
-jq '.defaultProvider = "mock" | .defaultModel = "mock-model"' "$OUT/backup/settings.json" > "$AGENT/settings.json"
-printf '%s\n' "localtest.me:$PORT" "127.0.0.1:$PORT" > "$AGENT/model-hosts"
 
 run_scenario() {
   local name="$1" dir="$OUT/$1" ws="$HOME/work/smoke-$1" status=0 fail=0 line

@@ -12,9 +12,10 @@ Everything lives in `~/.pide`, plus one link `~/.local/bin/pide`.
 
 | Path | What | Agent can write |
 |---|---|---|
+| `pide.json` | The user's configuration: providers, active model, profile, key masking (`pide config`, `pide provider`) | no |
 | `share/` | Copy of this repo's `bin`, `lib`, `config`, `toolchain`, `extensions`, `skills`, `templates` | no |
 | `toolchain/` | Node, Python, uv, ruff, ripgrep, fd (mise, locked); Pi, srt, Pi packages, language servers (npm, locked) | no |
-| `agent/` | Pi's agent dir (`PI_CODING_AGENT_DIR`): `settings.json`, `models.json`, `model-hosts`, `providers`, policy, `trust.json` | no (a few lock dirs and symlinks into `state/`) |
+| `agent/` | Pi's agent dir (`PI_CODING_AGENT_DIR`): `settings.json`, `models.json` (generated from `pide.json`), policy, `trust.json` | no (a few lock dirs and symlinks into `state/`) |
 | `state/` | Sessions, audit logs, memory, AFT state, permission logs, subagent missions, Pi's model cache | yes |
 | `cache/` | npm, uv, Python bytecode, AFT caches | yes |
 | `worktrees/` | Git worktrees for subagents | yes |
@@ -36,7 +37,7 @@ in the policy (below).
    `PI_OFFLINE=1`, `UV_PYTHON_DOWNLOADS=never`, ...).
 3. `lib/sandbox.sh` renders the srt settings from
    `config/sandbox/base.json`, the profile (`config/profiles/<name>.json`) and
-   the model hosts in `agent/model-hosts`, into a 0600 temp file.
+   the providers' hosts from `pide.json`, into a 0600 temp file.
 4. srt (`@anthropic-ai/sandbox-runtime`) starts Pi under a Seatbelt profile
    with a filtering proxy; Pi and every process it starts stay inside.
 
@@ -48,7 +49,7 @@ in the policy (below).
 | `PI_CODING_AGENT_SESSION_DIR` | `~/.pide/state/sessions` | Sessions in a writable place |
 | `PI_OFFLINE` | `1` | No version checks or catalog refresh |
 | `PIDE_<PROVIDER>_API_KEY` | from Keychain | Model key; a sentinel inside the sandbox (srt puts the real key back on requests to the model host); removed from agent commands |
-| `PIDE_MASK_KEYS` | `1` | `0` turns key masking off (fallback) |
+| `PIDE_MASK_KEYS` | from `pide.json` | `0` turns key masking off for one run (`pide config set mask-keys off` to keep it off) |
 | `XDG_CONFIG_HOME` | `~/.pide/config` | AFT config and other tool configs |
 | `npm_config_cache`, `npm_config_userconfig` | `~/.pide/cache/npm`, `~/.pide/config/npmrc` | No access to your `~/.npmrc` |
 | `UV_CACHE_DIR`, `UV_PYTHON_DOWNLOADS` | `~/.pide/cache/uv`, `never` | Cache in `~/.pide`; no Python downloads |
@@ -57,7 +58,7 @@ in the policy (below).
 | `REMEMBER_GLOBAL_DIR` | `~/.pide/state/memory` | Global memory |
 | `PI_SUBAGENTS_WORKTREE_DIR` | `~/.pide/worktrees` | Subagent worktrees |
 | `PIDE_AUDIT_DIR` | `~/.pide/state/audit` | Audit log |
-| `PIDE_PROFILE` | `default` | Sandbox profile (`--profile`) |
+| `PIDE_PROFILE` | from `pide.json` | Sandbox profile for one run (`--profile`) |
 
 ## Layers
 

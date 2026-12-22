@@ -13,24 +13,18 @@ _pide_err() {
   return 1
 }
 
-# Export PIDE_<PROVIDER>_API_KEY for each configured provider (one name per
-# line in ~/.pide/agent/providers) whose pide.<provider> Keychain item exists.
-# Only configured providers: keys Pi does not use stay out of the sandbox.
-# Values go only into the environment, never into argv or a file.
-# Masked inside the sandbox by srt (lib/sandbox.sh, DECISIONS 4.3).
-pide_load_keys() {
-  local providers_file="$HOME/.pide/agent/providers" provider var value
-  [ -f "$providers_file" ] || return 0
-  while IFS= read -r provider || [ -n "$provider" ]; do
-    case "$provider" in
-      runpod | anthropic | openai) ;;
-      *) continue ;;
-    esac
-    var="PIDE_$(printf '%s' "$provider" | tr '[:lower:]' '[:upper:]')_API_KEY"
+# Export PIDE_<PROVIDER>_API_KEY for each provider in pide.json whose
+# pide.<provider> Keychain item exists. Only configured providers: keys Pi
+# does not use stay out of the sandbox. Values go only into the environment,
+# never into argv or a file; inside the sandbox they are masked (sandbox.sh).
+pide_load_keys() { # <config-json>
+  local cfg="$1" provider var value
+  while IFS= read -r provider; do
+    var="$(config_key_var "$provider")"
     if value="$(security find-generic-password -s "pide.$provider" -w 2> /dev/null)"; then
       export "$var=$value"
     fi
-  done < "$providers_file"
+  done < <(config_providers <<< "$cfg")
 }
 
 # Refuse to start where the workspace write grant (".") would cover the
@@ -65,22 +59,26 @@ pide_prepare() {
   [ -x "$toolchain/bin/node" ] || { _pide_err "node not found at $toolchain/bin/node. Run install.sh."; return 1; }
   pide_check_cwd || return 1
 
-  local profile="${PIDE_PROFILE:-default}"
+  # shellcheck source=lib/config.sh
+  . "$share/lib/config.sh"
+  local cfg
+  cfg="$(config_load)" || return 1
+
+  # --profile / PIDE_PROFILE override the configured profile for one run.
+  local profile="${PIDE_PROFILE:-$(jq -r '.profile // "default"' <<< "$cfg")}"
   case "$profile" in
     *[!a-z0-9-]* | "") _pide_err "invalid profile name: $profile"; return 1 ;;
   esac
   local profile_file="$share/config/profiles/$profile.json"
   [ -f "$profile_file" ] || { _pide_err "unknown profile: $profile"; return 1; }
 
-  local line hosts_file="$pide_home/agent/model-hosts"
-  local model_hosts=()
-  if [ -f "$hosts_file" ]; then
-    while IFS= read -r line || [ -n "$line" ]; do
-      line="${line%%#*}"
-      line="$(printf '%s' "$line" | tr -d '[:space:]')"
-      [ -n "$line" ] && model_hosts+=("$line")
-    done < "$hosts_file"
-  fi
+  local line model_hosts=()
+  while IFS= read -r line; do
+    [ -n "$line" ] && model_hosts+=("$line")
+  done < <(config_hosts <<< "$cfg")
+  # Read by sandbox_render in this shell; not exported into the sandbox.
+  [ "$(jq -r '.maskKeys != false' <<< "$cfg")" = true ] || PIDE_MASK_KEYS="${PIDE_MASK_KEYS:-0}"
+  SANDBOX_KEYS="$(config_mask_spec <<< "$cfg")"
 
   # Writable dirs must exist before the sandbox starts: srt allows writes only
   # to paths named in the policy, and the agent cannot create them itself.
@@ -125,6 +123,9 @@ pide_prepare() {
   # empty user config of its own so it does not fail on EPERM.
   [ -f "$pide_home/config/npmrc" ] || { mkdir -p "$pide_home/config" && : > "$pide_home/config/npmrc"; }
 
+  # Pi's own model files are generated from pide.json on every start.
+  config_apply "$pide_home/agent" <<< "$cfg"
+
   # shellcheck source=lib/sandbox.sh
   . "$share/lib/sandbox.sh"
 
@@ -152,5 +153,5 @@ pide_prepare() {
   export REMEMBER_GLOBAL_DIR="$pide_home/state/memory"
   export PIDE_AUDIT_DIR="$pide_home/state/audit"
   export XDG_CONFIG_HOME="$pide_home/config"
-  pide_load_keys
+  pide_load_keys "$cfg"
 }
