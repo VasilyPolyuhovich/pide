@@ -1,0 +1,14 @@
+#!/bin/bash
+# Key masking (M10): Pi only held a sentinel, yet every request reached the
+# model with the real key, substituted by srt's proxy over verified TLS.
+# Args: <scenario-out-dir> <log-start-time>
+set -euo pipefail
+req="$1/requests.jsonl"
+n="$(wc -l < "$req" | tr -d ' ')"
+[ "$n" -ge 2 ] || { echo "FAIL: only $n model requests"; exit 1; }
+bad="$(jq -r --arg k "Bearer $PIDE_RUNPOD_API_KEY" 'select(.authorization != $k) | .authorization' "$req" | head -3)"
+if [ -n "$bad" ]; then
+  echo "FAIL: requests without the real key: $(printf '%s' "$bad" | sed -E 's/(Bearer .{12}).*/\1.../')"
+  exit 1
+fi
+echo "mask check passed ($n requests, real key substituted)"

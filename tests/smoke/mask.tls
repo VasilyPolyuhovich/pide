@@ -1,0 +1,3 @@
+# HTTPS mock; the first answer waits 70 s (the TLS-terminating proxy must
+# not cut a slow model).
+MOCK_DELAY_FIRST=70

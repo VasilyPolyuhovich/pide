@@ -1,0 +1,4 @@
+[
+  {"tool": "bash", "args": {"command": "echo key-in-bash=${PIDE_RUNPOD_API_KEY:-absent}"}},
+  {"text": "SMOKE-DONE"}
+]

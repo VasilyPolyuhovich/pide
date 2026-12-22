@@ -111,7 +111,7 @@ has() { # has <jq-array-path> <value>
 
 @test "output has only srt top-level keys" {
   render_default
-  [ "$(jq -r 'keys | join(",")' "$TMP/out.json")" = "allowPty,filesystem,network" ]
+  [ "$(jq -r 'keys | join(",")' "$TMP/out.json")" = "allowPty,credentials,filesystem,network" ]
 }
 
 @test "pty access is on: Pi's TUI needs raw mode on its terminal" {
@@ -168,4 +168,26 @@ has() { # has <jq-array-path> <value>
     run sandbox_render "$ROOT/config/sandbox/base.json" "$f" llm.example.com
     [ "$status" -eq 0 ] || { echo "$f: $output"; return 1; }
   done
+}
+
+@test "provider keys are masked, injected only at the model host (port dropped), registries not terminated" {
+  run sandbox_render "$ROOT/config/sandbox/base.json" "$ROOT/config/profiles/default.json" llm.example.com:8000
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.credentials.envVars[] | .name]' <<< "$output")" = '["PIDE_RUNPOD_API_KEY","PIDE_ANTHROPIC_API_KEY","PIDE_OPENAI_API_KEY"]' ]
+  [ "$(jq -c '[.credentials.envVars[] | .mode] | unique' <<< "$output")" = '["mask"]' ]
+  [ "$(jq -c '.credentials.envVars[0].injectHosts' <<< "$output")" = '["llm.example.com"]' ]
+  [ "$(jq -c '.network.tlsTerminate.excludeDomains' <<< "$output")" = '["registry.npmjs.org","pypi.org","files.pythonhosted.org"]' ]
+  [ "$(jq -c '.credentials.allowPlaintextInject // false' <<< "$output")" = false ]
+}
+
+@test "PIDE_MASK_KEYS=0 renders plain env injection, no TLS termination" {
+  PIDE_MASK_KEYS=0 run sandbox_render "$ROOT/config/sandbox/base.json" "$ROOT/config/profiles/default.json" llm.example.com
+  [ "$status" -eq 0 ]
+  [ "$(jq -c 'has("credentials"), (.network | has("tlsTerminate"))' <<< "$output" | tr -d '\n')" = falsefalse ]
+}
+
+@test "no model host: nothing to mask, no TLS termination" {
+  run sandbox_render "$ROOT/config/sandbox/base.json" "$ROOT/config/profiles/default.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c 'has("credentials")' <<< "$output")" = false ]
 }
