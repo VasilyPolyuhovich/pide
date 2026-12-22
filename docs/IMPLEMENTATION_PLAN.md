@@ -294,12 +294,12 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ### Task 7.2: Uninstall
 
-- [ ] Driven by the install manifest: removes `~/.pide`, the shell-rc block, launcher links; asks about Keychain items; lists brew formulas we installed and removes them only after confirmation; never touches Xcode CLT or the user's `~/.pi`
-- [ ] Test (CI): `tests/ci/snapshot.sh` before install → install → uninstall → diff is empty except brew formulas the user chose to keep
+- [x] (2026-12-22: `~/.pide/install-manifest.json` lists directories install.sh created outside `~/.pide` and the link; no brew formulas or shell-rc edits exist to undo) Driven by the install manifest: removes `~/.pide`, the shell-rc block, launcher links; asks about Keychain items; lists brew formulas we installed and removes them only after confirmation; never touches Xcode CLT or the user's `~/.pi`
+- [x] Test (CI): `tests/ci/snapshot.sh` before install → install → uninstall → diff is empty except brew formulas the user chose to keep
 
 ### Task 7.3: Idempotency (acceptance #2)
 
-- [ ] CI: install twice; second run reports `0 changes`; `find ~/.pide -type f -not -path '*/state/*' -exec shasum {} +` identical
+- [x] CI: install twice; second run reports `0 changes`; `find ~/.pide -type f -not -path '*/state/*' -exec shasum {} +` identical
 
 ---
 

@@ -37,16 +37,30 @@ run() {
 }
 
 # Write stdin to a file (mode given), or only name it with --dry-run.
+# Changes go to a file, not a variable: write_file often runs at the end of a
+# pipe, in a subshell.
+CHANGE_LOG="$(mktemp "${TMPDIR:-/tmp}/pide-install-changes.XXXXXX")"
+trap 'rm -f "$CHANGE_LOG"' EXIT
+changed() { printf '      %s\n' "$1" >> "$CHANGE_LOG"; }
+
+# Write stdin to a file only when content or mode differ (counted as a change).
 write_file() {
-  local path="$1" mode="$2"
+  local path="$1" mode="$2" tmp
   if [ "$DRY" -eq 1 ]; then
     printf '    would write: %s\n' "$path"
     cat > /dev/null
-  else
-    mkdir -p "$(dirname "$path")"
-    cat > "$path"
-    chmod "$mode" "$path"
+    return 0
   fi
+  mkdir -p "$(dirname "$path")"
+  tmp="$(mktemp "$(dirname "$path")/.pide-write.XXXXXX")"
+  cat > "$tmp"
+  if [ -f "$path" ] && cmp -s "$tmp" "$path" && [ "$(stat -f '%Lp' "$path")" = "${mode#0}" ]; then
+    rm -f "$tmp"
+    return 0
+  fi
+  chmod "$mode" "$tmp"
+  mv -f "$tmp" "$path"
+  changed "$path"
 }
 
 usage() {
@@ -86,12 +100,27 @@ ask() { # ask <prompt> <default> <check-regex>
 # ---------------------------------------------------------------------------
 uninstall() {
   say "Uninstalling pide"
+  # The manifest lists what install.sh created outside ~/.pide.
+  local manifest="$PIDE_HOME/install-manifest.json" dirs=""
+  if [ -f "$manifest" ]; then
+    dirs="$(jq -r '.createdDirs[]?' "$manifest")"
+  fi
   if [ -L "$LINK_DIR/pide" ]; then
     run rm -f "$LINK_DIR/pide"
   fi
   if [ -d "$PIDE_HOME" ]; then
     run rm -rf "$PIDE_HOME"
   fi
+  # Directories install.sh created (deepest first), only if now empty.
+  local d
+  while IFS= read -r d; do
+    if [ -z "$d" ] || [ ! -d "$d" ]; then continue; fi
+    if [ -z "$(ls -A "$d")" ]; then
+      run rmdir "$d"
+    else
+      say "Kept $d (not empty)"
+    fi
+  done <<< "$dirs"
   local item
   for item in pide.runpod pide.anthropic pide.openai; do
     security find-generic-password -s "$item" > /dev/null 2>&1 || continue
@@ -144,11 +173,22 @@ printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an ex
 
 # ---------------------------------------------------------------------------
 say "Copying pide files to $SHARE"
-run rm -rf "$SHARE"
-run mkdir -p "$SHARE"
-for d in bin lib config toolchain extensions skills templates; do
-  run cp -R "$REPO/$d" "$SHARE/$d"
+SHARE_DIRS="bin lib config toolchain extensions skills templates"
+share_same=1
+for d in $SHARE_DIRS; do
+  if ! share_diff="$(diff -rq "$REPO/$d" "$SHARE/$d" 2>&1)"; then
+    share_same=0
+    share_why="$(printf '%s\n' "$share_diff" | head -1)"
+  fi
 done
+if [ "$share_same" -eq 0 ]; then
+  run rm -rf "$SHARE"
+  run mkdir -p "$SHARE"
+  for d in $SHARE_DIRS; do
+    run cp -R "$REPO/$d" "$SHARE/$d"
+  done
+  changed "$SHARE (${share_why:-new})"
+fi
 
 # ---------------------------------------------------------------------------
 say "Installing mise (pinned, checksum verified)"
@@ -161,13 +201,18 @@ esac
 dl="$PIDE_HOME/cache/downloads"
 tarball="mise-$MISE_VERSION-macos-$arch.tar.gz"
 run mkdir -p "$dl" "$TOOLCHAIN/bin"
-run curl -fsSL --proto '=https' -o "$dl/$tarball" \
-  "https://github.com/jdx/mise/releases/download/$MISE_VERSION/$tarball"
-if [ "$DRY" -eq 0 ]; then
-  echo "$mise_sha  $dl/$tarball" | shasum -a 256 -c - > /dev/null || die "mise checksum mismatch"
+if [ "$DRY" -eq 1 ] || ! { [ -f "$dl/$tarball" ] && echo "$mise_sha  $dl/$tarball" | shasum -a 256 -c - > /dev/null 2>&1; }; then
+  run curl -fsSL --proto '=https' -o "$dl/$tarball" \
+    "https://github.com/jdx/mise/releases/download/$MISE_VERSION/$tarball"
+  if [ "$DRY" -eq 0 ]; then
+    echo "$mise_sha  $dl/$tarball" | shasum -a 256 -c - > /dev/null || die "mise checksum mismatch"
+  fi
 fi
 run tar -xzf "$dl/$tarball" -C "$dl"
-run install -m 0755 "$dl/mise/bin/mise" "$TOOLCHAIN/bin/mise"
+if [ "$DRY" -eq 1 ] || ! cmp -s "$dl/mise/bin/mise" "$TOOLCHAIN/bin/mise"; then
+  run install -m 0755 "$dl/mise/bin/mise" "$TOOLCHAIN/bin/mise"
+  changed "$TOOLCHAIN/bin/mise"
+fi
 
 export MISE_DATA_DIR="$TOOLCHAIN/mise"
 export MISE_CACHE_DIR="$PIDE_HOME/cache/mise"
@@ -183,7 +228,10 @@ for bin in node npm npx python3 uv uvx ruff rg fd; do
     printf '    would link: %s\n' "$TOOLCHAIN/bin/$bin"
   else
     target="$(cd "$SHARE/toolchain" && "$TOOLCHAIN/bin/mise" which "$bin")"
-    ln -sfn "$target" "$TOOLCHAIN/bin/$bin"
+    if [ "$(readlink "$TOOLCHAIN/bin/$bin" 2> /dev/null)" != "$target" ]; then
+      ln -sfn "$target" "$TOOLCHAIN/bin/$bin"
+      changed "$TOOLCHAIN/bin/$bin"
+    fi
   fi
 done
 # The toolchain is read-only in the sandbox; tools that run Python with -I
@@ -192,8 +240,13 @@ done
 run sh -c "'$TOOLCHAIN/bin/python3' -m compileall -q -j 0 \"\$('$TOOLCHAIN/bin/python3' -I -c 'import sysconfig; print(sysconfig.get_paths()[\"stdlib\"])')\" > /dev/null || true"
 
 say "Installing Pi, srt and Pi packages from package-lock.json (scripts disabled)"
-run cp "$SHARE/toolchain/package.json" "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/"
-run sh -c "cd '$TOOLCHAIN' && PATH='$TOOLCHAIN/bin:/usr/bin:/bin' npm_config_cache='$PIDE_HOME/cache/npm' npm ci --ignore-scripts --no-audit --no-fund --loglevel=error"
+# npm ci only when the lock differs from the one installed last time.
+if [ "$DRY" -eq 1 ] || ! cmp -s "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/package-lock.json" ||
+  [ ! -f "$TOOLCHAIN/node_modules/.package-lock.json" ]; then
+  run cp "$SHARE/toolchain/package.json" "$SHARE/toolchain/package-lock.json" "$TOOLCHAIN/"
+  run sh -c "cd '$TOOLCHAIN' && PATH='$TOOLCHAIN/bin:/usr/bin:/bin' npm_config_cache='$PIDE_HOME/cache/npm' npm ci --ignore-scripts --no-audit --no-fund --loglevel=error"
+  changed "$TOOLCHAIN/node_modules"
+fi
 
 # ---------------------------------------------------------------------------
 say "Writing Pi configuration to $AGENT"
@@ -229,8 +282,22 @@ write_file "$PIDE_HOME/config/cortexkit/aft.jsonc" 0644 < "$REPO/config/aft/aft.
 
 # ---------------------------------------------------------------------------
 say "Linking $LINK_DIR/pide"
+# Remember the directories created here, so uninstall removes exactly those.
+created_dirs="[]"
+if [ -f "$PIDE_HOME/install-manifest.json" ]; then
+  created_dirs="$(jq -c '.createdDirs // []' "$PIDE_HOME/install-manifest.json")"
+fi
+for d in "$LINK_DIR" "$(dirname "$LINK_DIR")"; do
+  [ -d "$d" ] || created_dirs="$(jq -c --arg d "$d" '. + [$d] | unique | sort_by(length) | reverse' <<< "$created_dirs")"
+done
 run mkdir -p "$LINK_DIR"
-run ln -sfn "$SHARE/bin/pide" "$LINK_DIR/pide"
+if [ "$(readlink "$LINK_DIR/pide" 2> /dev/null)" != "$SHARE/bin/pide" ]; then
+  run ln -sfn "$SHARE/bin/pide" "$LINK_DIR/pide"
+  changed "$LINK_DIR/pide"
+fi
+jq -n --argjson dirs "$created_dirs" --arg link "$LINK_DIR/pide" \
+  '{createdDirs: $dirs, links: [$link], keychainServices: ["pide.runpod", "pide.anthropic", "pide.openai"]}' |
+  write_file "$PIDE_HOME/install-manifest.json" 0644
 case ":$PATH:" in
   *":$LINK_DIR:"*) ;;
   *) warn "$LINK_DIR is not in PATH; add to your shell rc: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
@@ -251,6 +318,10 @@ if ! security find-generic-password -s pide.runpod > /dev/null 2>&1; then
 fi
 
 say "Summary"
+if [ "$DRY" -eq 0 ]; then
+  echo "    $(wc -l < "$CHANGE_LOG" | tr -d ' ') changes"
+  cat "$CHANGE_LOG"
+fi
 cat << EOF
     pide home:    $PIDE_HOME
     launcher:     $LINK_DIR/pide
