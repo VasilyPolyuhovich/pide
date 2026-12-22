@@ -1,0 +1,24 @@
+{
+  "description": "Strict: only the configured model host on the network (no package registries); CI and editor configs in the project are read-only.",
+  "network": "model",
+  "extraDenyWrite": [
+    "**/.github",
+    "**/.github/**",
+    "**/.gitlab-ci.yml",
+    "**/.gitlab-ci.yml/**",
+    "**/.circleci",
+    "**/.circleci/**",
+    "**/.vscode",
+    "**/.vscode/**",
+    "**/.idea",
+    "**/.idea/**",
+    "**/.envrc",
+    "**/.envrc/**",
+    "**/.tool-versions",
+    "**/.tool-versions/**",
+    "**/mise.toml",
+    "**/mise.toml/**",
+    "**/.mise.toml",
+    "**/.mise.toml/**"
+  ]
+}

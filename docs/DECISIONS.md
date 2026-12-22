@@ -107,7 +107,7 @@ Rule: **anything that changes the agent's own configuration or instructions for 
 - Deny by default. Allowed: the **exact** model host(s) from the active profile (never `*.proxy.runpod.net`, which would include an attacker's pod), `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`; `api.anthropic.com` / `api.openai.com` only when a key is stored.
 - `deniedResolvedAddresses`: RFC 1918, CGNAT `100.64.0.0/10` (except the configured Tailscale endpoint), ULA `fc00::/7`.
 - `PI_OFFLINE=1`: no version checks or model-catalog refresh against `pi.dev`.
-- `strict` profile: model host only. `offline`: nothing. `relaxed`: open network (for disposable VMs only).
+- Profiles (`pide --profile <name>` or `PIDE_PROFILE`): `default` (registries + model host); `strict` (model host only; `.github`, `.gitlab-ci.yml`, `.circleci`, `.vscode`, `.idea`, `.envrc`, `.tool-versions`, `mise.toml` not writable, since they run code outside the sandbox later). Revised 2026-12-22: no `offline` profile, because Pi itself runs inside srt, so "no network" would also cut off the model and nothing would work; no `relaxed` profile, because an open network defeats the exfiltration guard and nobody asked for it.
 
 ### 4.3 Secrets
 

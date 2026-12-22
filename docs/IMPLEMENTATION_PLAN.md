@@ -231,6 +231,10 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ---
 
+### Task 4.4: Profiles
+
+- [x] `strict` profile (model host only, CI/editor configs read-only), `pide --profile <name>`; unit tests and CI sandbox tests (registries blocked, `.github` not writable)
+
 ## M5 — Own extensions (R9) and audit
 
 ### Task 5.1: Package skeleton

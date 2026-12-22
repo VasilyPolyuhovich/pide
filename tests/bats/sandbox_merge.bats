@@ -162,3 +162,10 @@ has() { # has <jq-array-path> <value>
   has '.filesystem.denyWrite' './vendor'
   has '.filesystem.denyRead' '~/.ssh'
 }
+
+@test "every shipped profile renders" {
+  for f in "$ROOT"/config/profiles/*.json; do
+    run sandbox_render "$ROOT/config/sandbox/base.json" "$f" llm.example.com
+    [ "$status" -eq 0 ] || { echo "$f: $output"; return 1; }
+  done
+}
