@@ -146,7 +146,7 @@ printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an ex
 say "Copying pide files to $SHARE"
 run rm -rf "$SHARE"
 run mkdir -p "$SHARE"
-for d in bin lib config toolchain extensions; do
+for d in bin lib config toolchain extensions skills templates; do
   run cp -R "$REPO/$d" "$SHARE/$d"
 done
 
@@ -202,8 +202,9 @@ packages_json="$({
   for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done
   printf '%s\n' "$SHARE/extensions"
 } | jq -R . | jq -s .)"
-jq -n --argjson packages "$packages_json" --arg model "$MODEL_ID" '{
+jq -n --argjson packages "$packages_json" --arg model "$MODEL_ID" --arg skills "$SHARE/skills" '{
   packages: $packages,
+  skills: [$skills],
   defaultProvider: "runpod",
   defaultModel: $model,
   defaultProjectTrust: "never"

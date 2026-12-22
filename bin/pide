@@ -49,6 +49,14 @@ case "${1:-}" in
     pide_doctor || status=$?
     exit "$status"
     ;;
+  init)
+    # shellcheck source=lib/init.sh
+    . "$PIDE_SHARE/lib/init.sh"
+    shift
+    status=0
+    pide_init "$@" || status=$?
+    exit "$status"
+    ;;
   keys)
     # shellcheck source=lib/keys.sh
     . "$PIDE_SHARE/lib/keys.sh"
