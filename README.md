@@ -64,6 +64,18 @@ This writes `AGENTS.md` and `.markdownlint-cli2.jsonc` and never overwrites
 existing files. Project memory (`memory_write`) is kept in
 `.agents/memory/`, next to the code.
 
+## Your own extensions
+
+```bash
+pide new-extension my-guard        # in ~/.pide/agent/extensions/my-guard
+```
+
+creates a working Pi extension (a tool and a `tool_call` guard) with its
+logic in `lib.ts` and tests in `lib.test.ts`
+(`~/.pide/toolchain/bin/node --test`). Pi loads it at the next start. The
+agent cannot write that directory, so only you add extensions.
+`--dir <parent>` creates it elsewhere, for example in a repository.
+
 ## Known limits (MVP)
 
 - **Git remotes:** `git clone`, `git init`, `push` and `pull` do not work inside

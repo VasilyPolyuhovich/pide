@@ -55,6 +55,9 @@ jobs:
       - name: Supply chain - registry signatures of the installed packages
         run: tests/ci/run.sh /bin/sh -c 'cd ~/.pide/toolchain && PATH="$HOME/.pide/toolchain/bin:$PATH" npm audit signatures'
 
+      - name: pide new-extension scaffold passes its own tests
+        run: tests/ci/run.sh /bin/sh -c '~/.local/bin/pide new-extension ci-demo --dir ~/ext && cd ~/ext/ci-demo && ~/.pide/toolchain/bin/node --test'
+
       - name: pide doctor
         run: tests/ci/run.sh /bin/sh -c '~/.local/bin/pide doctor'
 
