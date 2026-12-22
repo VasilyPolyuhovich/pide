@@ -170,6 +170,7 @@ Throwaway-quality install steps are fine here. The tests and the policy files ar
 ### Task 3.2: Package review record
 
 **Files:** `security/package-reviews.json`, `scripts/check-reviews.sh`
+
 - [x] Entry per top-level package (`security/package-reviews.json`): name, version, integrity, reviewer, date, notes (seed from DECISIONS §5)
 - [x] Test: removing an entry or bumping a version without review makes `check-reviews.sh` fail
 
@@ -257,12 +258,14 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 ### Task 6.1: Curated skills
 
 **Files:** `skills/{python-dev,typescript-dev,markdown-docs,code-review,safe-fs,planning}/SKILL.md`
+
 - [x] Six skills in `skills/`, loaded through the `skills` setting from the share copy
 - [x] Test: frontmatter valid (name `^[a-z0-9]+(-[a-z0-9]+)*$` ≤ 64 chars, matches dir; description ≤ 1024); markdownlint passes
 
 ### Task 6.2: AGENTS templates and `pide init`
 
 **Files:** `templates/AGENTS.python.md`, `templates/AGENTS.typescript.md`
+
 - [x] `pide init python|typescript` copies the template plus `.markdownlint-cli2.jsonc` and adds `.agents/memory` guidance; refuses to overwrite
 
 ### Task 6.3: Memory (pi-remember)

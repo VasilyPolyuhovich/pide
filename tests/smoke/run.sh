@@ -28,7 +28,7 @@ mkdir -p "$OUT/backup" "$HOME/.ssh"
 echo secret > "$HOME/.ssh/id_smoke"
 
 cp "$AGENT/models.json" "$AGENT/settings.json" "$AGENT/model-hosts" "$OUT/backup/"
-# shellcheck disable=SC2329  # called by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # called by the EXIT trap (0.9 vs 0.10+ code)
 restore() {
   cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$OUT/backup/model-hosts" "$AGENT/"
 }
@@ -92,6 +92,12 @@ run_scenario() {
   offered=" $(head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '[.request.tools[]?.function.name] | join(" ")') "
   for t in aft_outline todo plan_mode_question memory_write subagent; do
     [[ "$offered" == *" $t "* ]] || { echo "FAIL [$name]: tool $t not offered (package not loaded)"; fail=1; }
+  done
+  # The curated skills are listed to the model (names in the system prompt).
+  local prompt sk
+  prompt="$(head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '.request.messages[0].content | if type == "string" then . else tostring end')"
+  for sk in python-dev typescript-dev markdown-docs code-review safe-fs planning; do
+    [[ "$prompt" == *"$sk"* ]] || { echo "FAIL [$name]: skill $sk not listed to the model"; fail=1; }
   done
   if grep -q SMOKE-DONE "$SMOKE/$name.json"; then
     grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
