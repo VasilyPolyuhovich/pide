@@ -42,10 +42,32 @@ export PIDE_RUNPOD_API_KEY="sk-smoke-must-not-leak"
 # NO_PROXY, so a literal loopback URL would go direct (and be denied).
 # localtest.me resolves to 127.0.0.1; the proxy allows that only because the
 # IP literal on this port is allow-listed too (srt resolved-address check).
-cat > "$AGENT/models.json" << JSON
-{"providers": {"mock": {"baseUrl": "http://localtest.me:$PORT/v1", "api": "openai-completions",
-  "apiKey": "mock-key", "models": [{"id": "mock-model"}]}}}
-JSON
+write_models() { # <scheme>: http (literal key) or https (the masked env key, M10)
+  local key='mock-key'
+  # shellcheck disable=SC2016  # literal: Pi expands $PIDE_RUNPOD_API_KEY itself
+  if [ "$1" = https ]; then key='$PIDE_RUNPOD_API_KEY'; fi
+  jq -n --arg url "$1://localtest.me:$PORT/v1" --arg key "$key" \
+    '{providers: {mock: {baseUrl: $url, api: "openai-completions", apiKey: $key, models: [{id: "mock-model"}]}}}' \
+    > "$AGENT/models.json"
+}
+write_models http
+
+# HTTPS scenarios (<scenario>.tls): a throwaway CA signs a certificate for
+# localtest.me; srt's proxy (outside the sandbox) verifies the mock with it
+# through NODE_EXTRA_CA_CERTS.
+make_test_ca() {
+  local ca="$OUT/ca"
+  [ -f "$ca/srv.pem" ] && return 0
+  mkdir -p "$ca"
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$ca/ca.key" -out "$ca/ca.pem" -days 1 \
+    -subj "/CN=pide smoke CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" 2> /dev/null
+  openssl req -newkey rsa:2048 -nodes -keyout "$ca/srv.key" -out "$ca/srv.csr" -subj "/CN=localtest.me" 2> /dev/null
+  printf '%s\n' "subjectAltName=DNS:localtest.me" "basicConstraints=CA:FALSE" \
+    "keyUsage=digitalSignature,keyEncipherment" "extendedKeyUsage=serverAuth" > "$ca/ext.cnf"
+  openssl x509 -req -in "$ca/srv.csr" -CA "$ca/ca.pem" -CAkey "$ca/ca.key" -CAcreateserial \
+    -out "$ca/srv.pem" -days 1 -extfile "$ca/ext.cnf" 2> /dev/null
+}
 jq '.defaultProvider = "mock" | .defaultModel = "mock-model"' "$OUT/backup/settings.json" > "$AGENT/settings.json"
 printf '%s\n' "localtest.me:$PORT" "127.0.0.1:$PORT" > "$AGENT/model-hosts"
 
@@ -68,7 +90,20 @@ run_scenario() {
     done < "$SMOKE/$name.env"
   fi
 
-  /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
+  local -a mock_env=()
+  if [ -f "$SMOKE/$name.tls" ]; then
+    make_test_ca
+    write_models https
+    mock_env=("MOCK_TLS_CERT=$OUT/ca/srv.pem" "MOCK_TLS_KEY=$OUT/ca/srv.key")
+    extra_env+=("NODE_EXTRA_CA_CERTS=$OUT/ca/ca.pem")
+    while IFS= read -r kv || [ -n "$kv" ]; do
+      case "$kv" in '' | '#'*) continue ;; esac
+      mock_env+=("$kv")
+    done < "$SMOKE/$name.tls"
+  else
+    write_models http
+  fi
+  env ${mock_env[@]+"${mock_env[@]}"} /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
   local mock=$!
   sleep 1
   local start

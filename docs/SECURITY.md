@@ -30,7 +30,9 @@ that such an agent cannot:
   `pide new-extension` run without the sandbox and never start Pi; the agent
   cannot run them for itself because `~/.pide/agent` is not writable.
 - **Keys.** Stored in the macOS Keychain (`pide keys set <provider>`), read at
-  start, passed to Pi in the environment, removed from every agent command
+  start outside the sandbox, masked: inside the sandbox the variable holds a
+  sentinel, and srt's proxy substitutes the real key only on TLS-verified
+  requests to the model host. Also removed from every agent command
   (`env-scrub`). Never written to disk by pide.
 - **Supply chain.** Exact versions, lock files with integrity, installs with
   scripts disabled, a review record per package
@@ -43,10 +45,11 @@ that such an agent cannot:
 
 ## Known limits
 
-- **The key is in Pi's process.** The agent's commands do not see it, but a
-  malicious Pi package runs inside Pi and could read it. Packages are
-  reviewed and pinned for this reason. Masking the key from Pi itself is
-  planned (M10).
+- **Key masking depends on srt's TLS termination** (experimental in srt).
+  Pi and every process in the sandbox hold only a sentinel; the real key is
+  added by srt's proxy, outside the sandbox, on requests to the model host.
+  `PIDE_MASK_KEYS=0` turns this off (then the key is readable inside the
+  sandbox, though still removed from agent commands by `env-scrub`).
 - **The model endpoint is an exfiltration channel** by nature: whatever the
   agent reads can be sent in a prompt. Keep secrets out of the project.
 - **Workspace files are writable.** The agent can change any normal file in

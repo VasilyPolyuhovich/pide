@@ -343,7 +343,7 @@ Catches the class of gap behind Task 1.8: a feature that needs a write or a host
 
 ## M10 — Improvements after acceptance
 
-- [ ] Credential masking (spike S2): srt `credentials.envVars` `mode: "mask"` + `network.tlsTerminate`; Pi request through the proxy to a mock HTTPS endpoint (test CA) and to the real vLLM endpoint; long SSE stream (> 60 s) not cut; `env | grep PIDE_` inside shows only the sentinel. Keep env injection as fallback
+- [x] (2026-12-22, see DECISIONS 4.3) Credential masking (spike S2): srt `credentials.envVars` `mode: "mask"` + `network.tlsTerminate`; Pi request through the proxy to a mock HTTPS endpoint (test CA) and to the real vLLM endpoint; long SSE stream (> 60 s) not cut; `env | grep PIDE_` inside shows only the sentinel. Keep env injection as fallback
 
 ---
 

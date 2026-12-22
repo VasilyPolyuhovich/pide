@@ -7,6 +7,12 @@
 # mode and add read/write denies; any other key is an error, so a profile can
 # never loosen the base filesystem policy. Model hosts must be exact host names
 # (optionally with :port), never wildcards. Requires jq (/usr/bin/jq on macOS 15+).
+#
+# Provider keys (PIDE_*_API_KEY) are masked (M10): inside the sandbox they
+# hold a per-session sentinel; srt's proxy terminates TLS to the model
+# host(s) only and puts the real value back on requests to them. Registries
+# are tunnelled untouched. PIDE_MASK_KEYS=0 falls back to plain environment
+# injection (the key then is readable inside the sandbox).
 
 SANDBOX_HOST_RE='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$'
 
@@ -34,7 +40,8 @@ sandbox_render() {
     --slurpfile base "$base" \
     --slurpfile profile "$profile" \
     --argjson hosts "$hosts_json" \
-    --arg tmpdir "$tmpdir" '
+    --arg tmpdir "$tmpdir" \
+    --arg mask "${PIDE_MASK_KEYS:-1}" '
     $base[0] as $b | $profile[0] as $p
     | (["description", "network", "extraDenyRead", "extraDenyWrite"]) as $allowed
     | ($p | keys - $allowed) as $unknown
@@ -66,5 +73,14 @@ sandbox_render() {
           deniedResolvedAddresses: $b.network.deniedResolvedAddresses
         }
       }
+    | if $mask != "0" and ($hosts | length) > 0 and $p.network != "none" then
+        .network.tlsTerminate = {
+          excludeDomains: [.network.allowedDomains[] | select(. as $d | $hosts | index($d) | not)]
+        }
+        | .credentials = {
+            envVars: [("PIDE_RUNPOD_API_KEY", "PIDE_ANTHROPIC_API_KEY", "PIDE_OPENAI_API_KEY")
+              | {name: ., mode: "mask", injectHosts: ($hosts | map(sub(":[0-9]+$"; "")) | unique)}]
+          }
+      else . end
   '
 }

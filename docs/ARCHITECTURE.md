@@ -47,7 +47,8 @@ in the policy (below).
 | `PI_CODING_AGENT_DIR` | `~/.pide/agent` | Pi's config, separate from your `~/.pi` |
 | `PI_CODING_AGENT_SESSION_DIR` | `~/.pide/state/sessions` | Sessions in a writable place |
 | `PI_OFFLINE` | `1` | No version checks or catalog refresh |
-| `PIDE_<PROVIDER>_API_KEY` | from Keychain | Model key; removed from agent commands |
+| `PIDE_<PROVIDER>_API_KEY` | from Keychain | Model key; a sentinel inside the sandbox (srt puts the real key back on requests to the model host); removed from agent commands |
+| `PIDE_MASK_KEYS` | `1` | `0` turns key masking off (fallback) |
 | `XDG_CONFIG_HOME` | `~/.pide/config` | AFT config and other tool configs |
 | `npm_config_cache`, `npm_config_userconfig` | `~/.pide/cache/npm`, `~/.pide/config/npmrc` | No access to your `~/.npmrc` |
 | `UV_CACHE_DIR`, `UV_PYTHON_DOWNLOADS` | `~/.pide/cache/uv`, `never` | Cache in `~/.pide`; no Python downloads |

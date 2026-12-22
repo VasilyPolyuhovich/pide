@@ -226,3 +226,19 @@ write_allowed() {
   write_denied "$WS/.envrc"
   write_allowed "$WS/src.txt"
 }
+
+# --- key masking (M10) ----------------------------------------------------------
+
+@test "a provider key inside the sandbox is only a sentinel" {
+  export PIDE_RUNPOD_API_KEY=sk-real-value-for-masking
+  run sb /usr/bin/printenv PIDE_RUNPOD_API_KEY
+  [ "$status" -eq 0 ]
+  [ -n "$output" ]
+  [[ "$output" != *sk-real-value-for-masking* ]]
+}
+
+@test "PIDE_MASK_KEYS=0 falls back to the plain key (documented fallback)" {
+  export PIDE_RUNPOD_API_KEY=sk-real-value-for-masking PIDE_MASK_KEYS=0
+  run sb /usr/bin/printenv PIDE_RUNPOD_API_KEY
+  [ "$output" = sk-real-value-for-masking ]
+}

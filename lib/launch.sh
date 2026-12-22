@@ -17,7 +17,7 @@ _pide_err() {
 # line in ~/.pide/agent/providers) whose pide.<provider> Keychain item exists.
 # Only configured providers: keys Pi does not use stay out of the sandbox.
 # Values go only into the environment, never into argv or a file.
-# DECISIONS 4.3: masking them from the sandbox is deferred to M10.
+# Masked inside the sandbox by srt (lib/sandbox.sh, DECISIONS 4.3).
 pide_load_keys() {
   local providers_file="$HOME/.pide/agent/providers" provider var value
   [ -f "$providers_file" ] || return 0
