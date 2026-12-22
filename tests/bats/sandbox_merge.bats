@@ -89,7 +89,7 @@ has() { # has <jq-array-path> <value>
     '~/.pide/state/sessions' '~/.pide/state/memory' '~/.pide/state/audit' '~/.pide/state/aft' \
     '~/.pide/cache/npm' '~/.pide/cache/uv' '~/.pide/cache/python' '~/.pide/cache/aft' '~/.pide/worktrees' \
     '~/.pide/agent/trust.json.lock' '~/.pide/agent/pi-plan-mode' \
-    '~/.pide/state/permission-logs' '~/.pide/state/pi' \
+    '~/.pide/state/permission-logs' '~/.pide/state/pi' '~/.pide/state/missions' \
     '~/.pide/agent/settings.json.lock' '~/.pide/agent/auth.json.lock' | LC_ALL=C sort)"
   actual="$(jq -r '.filesystem.allowWrite[]' "$TMP/out.json" | LC_ALL=C sort)"
   [ "$actual" = "$expected" ]

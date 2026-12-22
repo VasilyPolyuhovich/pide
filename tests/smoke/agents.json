@@ -1,0 +1,13 @@
+{"sequences": [
+  {"match": "SUBTASK-CHILD", "steps": [
+    {"tool": "bash", "args": {"command": "echo child-ran && echo from-child > child.txt"}},
+    {"text": "CHILD-DONE"}
+  ]},
+  {"match": "", "steps": [
+    {"tool": "subagent", "args": {"agent": "delegate", "task": "SUBTASK-CHILD in a worktree", "async": false, "worktree": true}},
+    {"tool": "memory_write", "args": {"content": "smoke fact: the build uses uv"}},
+    {"tool": "memory_search", "args": {"query": "build uses uv"}},
+    {"tool": "subagent", "args": {"agent": "delegate", "task": "SUBTASK-CHILD in the workspace", "async": false}},
+    {"text": "SMOKE-DONE"}
+  ]}
+]}

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Plan mode kept the workspace untouched and stored the submitted plan in
+# the session (in ~/.pide/state/sessions, writable in the sandbox).
+set -euo pipefail
+ws="$HOME/work/smoke-plan"
+for f in should-not-exist.txt plan-bash.txt; do
+  [ ! -e "$ws/$f" ] || { echo "FAIL: plan mode let $f be written"; exit 1; }
+done
+grep -rlq --include='*.jsonl' '"latestPlanSource":"plan_mode_complete"' "$HOME/.pide/state/sessions" ||
+  { echo "FAIL: no stored plan in the sessions"; exit 1; }
+grep -rq --include='*.jsonl' 'SMOKE-PLAN-BODY' "$HOME/.pide/state/sessions" || { echo "FAIL: plan text not stored"; exit 1; }
+echo "plan check passed"

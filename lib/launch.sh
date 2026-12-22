@@ -100,6 +100,14 @@ pide_prepare() {
     rm -rf "$logs"
     ln -s "$pide_home/state/permission-logs" "$logs"
   fi
+  # pi-subagents keeps missions under <agentDir>/missions (no setting to move
+  # it); same symlink approach, into ~/.pide/state/missions.
+  mkdir -p "$pide_home/state/missions"
+  chmod 700 "$pide_home/state/missions"
+  if [ ! -L "$pide_home/agent/missions" ]; then
+    rm -rf "$pide_home/agent/missions"
+    ln -s "$pide_home/state/missions" "$pide_home/agent/missions"
+  fi
   # Pi locks auth.json, models-store.json and settings.json with
   # proper-lockfile (a <file>.lock dir next to each), even to read, and needs
   # the files to exist. auth.json stays a read-only "{}" (keys come from the

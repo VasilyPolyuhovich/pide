@@ -24,3 +24,10 @@ aft\([0-9]+\) deny\(1\) sysctl-read kern\.boottime
 # AFT lists ~/.ssh when it starts (ssh config lookup for git); the denial is
 # the policy working, nothing in AFT depends on it.
 aft\([0-9]+\) deny\(1\) file-read-data /.*/\.ssh$
+# sysctl(8), run by a child process to read CPU/OS info, probes an OID name
+# table that Seatbelt hides; it prints what it can and exits 0.
+sysctl\([0-9]+\) deny\(1\) sysctl-read sysctl\.oidfmt\.
+# git worktree add (pi-subagents) tries to rewrite .git/config; srt always
+# denies .git/config writes (mandatory deny). The worktree is still created
+# (checked by agents.check), only the config edit is skipped.
+git\([0-9]+\) deny\(1\) file-write-unlink /.*/\.git/config$

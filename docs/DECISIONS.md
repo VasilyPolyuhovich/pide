@@ -76,7 +76,7 @@ Rejected bundles: **`pi-code`** 1.10.3 overlaps todo, checkpoints, memory, subag
 
 ## 4. Security architecture (defense in depth)
 
-```
+```text
 pide (bash, outside the sandbox, short-lived)
  ├─ reads keys from Keychain (security find-generic-password -s pide.<provider>)
  ├─ builds srt settings: base + profile (+ trusted project overrides, tighten-only)
@@ -139,7 +139,7 @@ The structured record lives in `security/package-reviews.json` (created in M2); 
 
 ## 6. Repo layout
 
-```
+```text
 .
 ├── install.sh                  # --dry-run --yes --profile <p> --uninstall
 ├── Brewfile                    # bootstrap only: mise (git comes with Xcode CLT)
@@ -223,6 +223,16 @@ Deviation from the TASK's suggested layout: no hand-written `versions.lock`. The
 | — | Pi resolves trust as: `-a`/`-na` → stored decision (nearest ancestor) → `defaultProjectTrust`; `ProjectTrustStore` is exported | `defaultProjectTrust: never`; `pide trust`/`untrust` write the store with Pi's own class, outside the sandbox; checked locally and in CI with `pi list` |
 | S7 | `logger -t pide-audit` from inside the sandbox reaches the unified log | Audit mirror works as designed |
 | S10 | A unix socket served outside the sandbox cannot be reached from inside | AFT runs its own process per session inside the sandbox |
+
+### Feature findings from the smoke runs (2026-12-22)
+
+| Feature | Finding | Effect |
+|---|---|---|
+| pi-plan-mode | AFT replaces Pi's native `write`/`edit`, so Plan mode cannot admit a managed Markdown draft (it needs native tools, `docs/command-workflows.md`); it uses the read-only workflow and `plan_mode_complete` | Plans are stored in the session; `~/.pide/agent/pi-plan-mode/drafts` stays unused but writable |
+| pi-plan-mode | In print mode `/plan <prompt>` does not reach the model; `PI_PLAN_MODE=1` starts the session in Plan mode (README "Starting in Plan mode") | The smoke run uses the variable |
+| pi-plan-mode | The automatic tool policy blocks `bash` in Plan mode | Planning explores with read/grep/AFT tools only |
+| pi-remember | Local memory is written to `<project>/.agents/memory/MEMORY.md` (inside the workspace) | No extra sandbox path; it is project content, reviewed like any other file |
+| pi-subagents | Worktree isolation needs a clean git tree; worktrees go to `~/.pide/worktrees`, diffs to `~/.pide/state/sessions/subagent-artifacts`; missions are kept in `<agentDir>/missions` (no setting); `git worktree add` tries to edit `.git/config` (always denied; the worktree is still created) | Missions: symlink to `~/.pide/state/missions` (like the permission logs); children run inside the same sandbox |
 
 ### Write map (2026-12-21, from package source)
 

@@ -6,9 +6,11 @@
 # For each scenario, tests/smoke/mock_llm.py replays tests/smoke/<scenario>.json
 # against the real `pide --print` in a fresh workspace (seeded from
 # tests/smoke/fixtures/<scenario>/ when present). An executable
-# <scenario>.check runs afterwards for checks outside the tool results.
-# A scenario passes when Pi
-# exits 0 with the final answer, every line of <scenario>.expect appears in
+# <scenario>.check runs afterwards for checks outside the tool results;
+# <scenario>.env holds extra KEY=VALUE lines for pide's environment. The
+# workspace is a git repository with one commit (subagent worktrees need it).
+# A scenario passes when Pi exits 0 with the final answer (when the script
+# has one), every line of <scenario>.expect appears in
 # the tool results Pi sent back, and no Seatbelt violation outside
 # tests/smoke/expected-violations.txt was logged. Agent config is restored.
 set -euo pipefail
@@ -26,7 +28,7 @@ mkdir -p "$OUT/backup" "$HOME/.ssh"
 echo secret > "$HOME/.ssh/id_smoke"
 
 cp "$AGENT/models.json" "$AGENT/settings.json" "$AGENT/model-hosts" "$OUT/backup/"
-# shellcheck disable=SC2329  # called by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # called by the EXIT trap (0.9 vs 0.10+ code)
 restore() {
   cp "$OUT/backup/models.json" "$OUT/backup/settings.json" "$OUT/backup/model-hosts" "$AGENT/"
 }
@@ -53,13 +55,39 @@ run_scenario() {
   rm -rf "$ws"
   mkdir -p "$ws"
   [ -d "$SMOKE/fixtures/$name" ] && cp -R "$SMOKE/fixtures/$name/." "$ws/"
+  git -C "$ws" init -q
+  git -C "$ws" add -A
+  git -C "$ws" -c user.name=smoke -c user.email=smoke@example.invalid commit -q --allow-empty -m fixture
+  local -a extra_env=()
+  if [ -f "$SMOKE/$name.env" ]; then
+    # /bin/bash on macOS is 3.2: no mapfile.
+    local kv
+    while IFS= read -r kv || [ -n "$kv" ]; do
+      case "$kv" in '' | '#'*) continue ;; esac
+      extra_env+=("$kv")
+    done < "$SMOKE/$name.env"
+  fi
 
   /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
   local mock=$!
   sleep 1
   local start
   start="$(date '+%Y-%m-%d %H:%M:%S')"
-  (cd "$ws" && "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 || status=$?
+  # Watchdog: a scenario that hangs fails after SMOKE_TIMEOUT seconds instead
+  # of holding the CI job (macOS has no timeout(1)).
+  (cd "$ws" && exec env ${extra_env[@]+"${extra_env[@]}"} "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 &
+  local pid=$! waited=0
+  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt "${SMOKE_TIMEOUT:-240}" ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$pid" 2> /dev/null; then
+    echo "FAIL [$name]: pide still running after ${SMOKE_TIMEOUT:-240}s; killed"
+    pkill -TERM -f "Run the $name scenario" 2> /dev/null || true
+    kill -TERM "$pid" 2> /dev/null || true
+    fail=1
+  fi
+  wait "$pid" || status=$?
   sleep 3
   kill "$mock" 2> /dev/null || true
   /usr/bin/log show --start "$start" --style compact --predicate 'eventMessage ENDSWITH "_SBX"' 2> /dev/null |
@@ -84,7 +112,15 @@ run_scenario() {
   for t in aft_outline todo plan_mode_question memory_write subagent; do
     [[ "$offered" == *" $t "* ]] || { echo "FAIL [$name]: tool $t not offered (package not loaded)"; fail=1; }
   done
-  grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
+  # The curated skills are listed to the model (names in the system prompt).
+  local prompt sk
+  prompt="$(head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '.request.messages[0].content | if type == "string" then . else tostring end')"
+  for sk in python-dev typescript-dev markdown-docs code-review safe-fs planning; do
+    [[ "$prompt" == *"$sk"* ]] || { echo "FAIL [$name]: skill $sk not listed to the model"; fail=1; }
+  done
+  if grep -q SMOKE-DONE "$SMOKE/$name.json"; then
+    grep -q SMOKE-DONE "$dir/pi.out" || { echo "FAIL [$name]: no final answer"; fail=1; }
+  fi
   while IFS= read -r line || [ -n "$line" ]; do
     [ -n "$line" ] || continue
     grep -qF -- "$line" "$dir/tool-results.txt" || { echo "FAIL [$name]: missing in tool results: $line"; fail=1; }
