@@ -71,6 +71,45 @@ pide_doctor() {
     _fail R8 "Pi packages missing:${missing_pkgs:- none configured}"
   fi
 
+  # R5: Markdown tools
+  for p in markdownlint-cli2 prettier; do
+    if [ -x "$tc/node_modules/.bin/$p" ]; then _ok R5 "$p $(_locked_npm "$p")"; else _fail R5 "$p missing"; fi
+  done
+
+  # R6: memory (pi-remember; global memory under ~/.pide, project memory in
+  # <project>/.agents/memory)
+  if [ -d "$tc/node_modules/@seangle/pi-remember" ] && [ -d "$pide_home/state/memory" ]; then
+    _ok R6 "pi-remember $(_locked_npm @seangle/pi-remember); global memory in $pide_home/state/memory"
+  else
+    _fail R6 "pi-remember or $pide_home/state/memory missing"
+  fi
+
+  # R7: curated skills, each a SKILL.md, on Pi's skills path
+  local skills_dir n_skills
+  skills_dir="$(jq -r '.skills[0]? // empty' "$agent/settings.json" 2> /dev/null)"
+  n_skills="$(find "${skills_dir:-/nonexistent}" -mindepth 2 -maxdepth 2 -name SKILL.md 2> /dev/null | wc -l | tr -d ' ')"
+  if [ -n "$skills_dir" ] && [ "$n_skills" -gt 0 ]; then
+    _ok R7 "$n_skills skills in $skills_dir"
+  else
+    _fail R7 "no skills configured (settings.json skills) or none found"
+  fi
+
+  # R9: pide's own extensions loaded, scaffold template present
+  local own_ext=""
+  for p in $(jq -r '.packages[]? | if type == "string" then . else .source end' "$agent/settings.json" 2> /dev/null); do
+    [ "$(jq -r '.name // empty' "$p/package.json" 2> /dev/null)" = pide-extensions ] && own_ext="$p"
+  done
+  if [ -n "$own_ext" ]; then
+    _ok R9 "own extensions (audit-log, env-scrub) configured: $own_ext"
+  else
+    _fail R9 "own extensions (pide-extensions) not in settings.json packages"
+  fi
+  if [ -f "$PIDE_SHARE/templates/extension/index.ts" ]; then
+    _ok R9 "pide new-extension template present"
+  else
+    _fail R9 "extension template missing: $PIDE_SHARE/templates/extension"
+  fi
+
   # Model and keys
   local host model
   host="$(grep -v '^#' "$agent/model-hosts" 2> /dev/null | head -1)"
