@@ -111,7 +111,7 @@ uninstall() {
   # Directories install.sh created (deepest first), only if now empty.
   local d
   while IFS= read -r d; do
-    [ -n "$d" ] && [ -d "$d" ] || continue
+    if [ -z "$d" ] || [ ! -d "$d" ]; then continue; fi
     if [ -z "$(ls -A "$d")" ]; then
       run rmdir "$d"
     else
