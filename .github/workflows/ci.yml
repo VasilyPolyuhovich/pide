@@ -69,7 +69,7 @@ jobs:
           tests/ci/run.sh /bin/sh -c 'mkdir -p ~/proj && cd ~/proj && ~/.local/bin/pide list'
 
       - name: Supply chain - registry signatures of the installed packages
-        run: tests/ci/run.sh /bin/sh -c 'cd ~/.pide/toolchain && PATH="$HOME/.pide/toolchain/bin:$PATH" npm audit signatures'
+        run: tests/ci/run.sh /bin/sh -c 'cd ~/.pide/toolchain && PATH="$HOME/.pide/toolchain/bin:$PATH" npm_config_cache="$HOME/.pide/cache/npm" npm audit signatures'
 
       - name: pide new-extension scaffold passes its own tests
         run: tests/ci/run.sh /bin/sh -c '~/.local/bin/pide new-extension ci-demo --dir ~/ext && cd ~/ext/ci-demo && ~/.pide/toolchain/bin/node --test'
@@ -101,8 +101,12 @@ jobs:
           tests/ci/run.sh ./install.sh --uninstall --yes
           tests/ci/run.sh /bin/sh -c 'test ! -e ~/.pide && test ! -e ~/.local/bin/pide'
           # Everything install.sh created is gone; files the tests made in
-          # the scratch HOME (work dirs, ~/.ssh fixtures) are not pide's.
+          # the scratch HOME are not pide's: work dirs, ~/.ssh fixtures, the
+          # test keychain (escape.bats) and bytecode of the system python3
+          # that runs the mock model and checks.
           tests/ci/run.sh tests/ci/snapshot.sh "$RUNNER_TEMP/after.txt"
-          grep -v -E ' (work|proj|ext|\.ssh|\.pi)(/|$)' "$RUNNER_TEMP/after.txt" > "$RUNNER_TEMP/after.f" || true
-          grep -v -E ' (work|proj|ext|\.ssh|\.pi)(/|$)' "$RUNNER_TEMP/before.txt" > "$RUNNER_TEMP/before.f" || true
+          # Library itself only as an empty parent: LaunchAgents etc. still count.
+          not_pide=' ((work|proj|ext|\.ssh|\.pi|Library/Keychains|Library/Caches/com\.apple\.python)(/|$)|(Library|Library/Caches)$)'
+          grep -v -E "$not_pide" "$RUNNER_TEMP/after.txt" > "$RUNNER_TEMP/after.f" || true
+          grep -v -E "$not_pide" "$RUNNER_TEMP/before.txt" > "$RUNNER_TEMP/before.f" || true
           diff "$RUNNER_TEMP/before.f" "$RUNNER_TEMP/after.f"
