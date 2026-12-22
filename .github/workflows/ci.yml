@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck (preinstalled on the runner image)
+        run: shellcheck --version && shellcheck -x bin/pide install.sh lib/*.sh tests/smoke/*.sh tests/smoke/*.check tests/ci/*.sh
+      - name: markdownlint (version and integrity from toolchain/package-lock.json)
+        run: |
+          cd toolchain && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+          cd .. && toolchain/node_modules/.bin/markdownlint-cli2 "**/*.md" "#toolchain/node_modules"
+
   harness:
     strategy:
       fail-fast: false

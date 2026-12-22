@@ -76,7 +76,7 @@ Rejected bundles: **`pi-code`** 1.10.3 overlaps todo, checkpoints, memory, subag
 
 ## 4. Security architecture (defense in depth)
 
-```
+```text
 pide (bash, outside the sandbox, short-lived)
  ├─ reads keys from Keychain (security find-generic-password -s pide.<provider>)
  ├─ builds srt settings: base + profile (+ trusted project overrides, tighten-only)
@@ -139,7 +139,7 @@ The structured record lives in `security/package-reviews.json` (created in M2); 
 
 ## 6. Repo layout
 
-```
+```text
 .
 ├── install.sh                  # --dry-run --yes --profile <p> --uninstall
 ├── Brewfile                    # bootstrap only: mise (git comes with Xcode CLT)

@@ -1,0 +1,6 @@
+{
+  // Long lines and compact tables are fine in these docs.
+  "config": { "MD013": false, "MD060": false, "MD024": { "siblings_only": true } },
+  // The original task brief is kept verbatim.
+  "ignores": ["node_modules/**", "TASK-*.md"]
+}
