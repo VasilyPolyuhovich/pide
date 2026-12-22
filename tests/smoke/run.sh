@@ -60,7 +60,12 @@ run_scenario() {
   git -C "$ws" -c user.name=smoke -c user.email=smoke@example.invalid commit -q --allow-empty -m fixture
   local -a extra_env=()
   if [ -f "$SMOKE/$name.env" ]; then
-    mapfile -t extra_env < <(grep -v -E '^(#|$)' "$SMOKE/$name.env")
+    # /bin/bash on macOS is 3.2: no mapfile.
+    local kv
+    while IFS= read -r kv || [ -n "$kv" ]; do
+      case "$kv" in '' | '#'*) continue ;; esac
+      extra_env+=("$kv")
+    done < "$SMOKE/$name.env"
   fi
 
   /usr/bin/python3 "$SMOKE/mock_llm.py" "$PORT" "$SMOKE/$name.json" "$dir/requests.jsonl" &
