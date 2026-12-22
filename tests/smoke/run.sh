@@ -68,7 +68,21 @@ run_scenario() {
   sleep 1
   local start
   start="$(date '+%Y-%m-%d %H:%M:%S')"
-  (cd "$ws" && env ${extra_env[@]+"${extra_env[@]}"} "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 || status=$?
+  # Watchdog: a scenario that hangs fails after SMOKE_TIMEOUT seconds instead
+  # of holding the CI job (macOS has no timeout(1)).
+  (cd "$ws" && exec env ${extra_env[@]+"${extra_env[@]}"} "$HOME/.local/bin/pide" --print "Run the $name scenario." < /dev/null) > "$dir/pi.out" 2>&1 &
+  local pid=$! waited=0
+  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt "${SMOKE_TIMEOUT:-240}" ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$pid" 2> /dev/null; then
+    echo "FAIL [$name]: pide still running after ${SMOKE_TIMEOUT:-240}s; killed"
+    pkill -TERM -f "Run the $name scenario" 2> /dev/null || true
+    kill -TERM "$pid" 2> /dev/null || true
+    fail=1
+  fi
+  wait "$pid" || status=$?
   sleep 3
   kill "$mock" 2> /dev/null || true
   /usr/bin/log show --start "$start" --style compact --predicate 'eventMessage ENDSWITH "_SBX"' 2> /dev/null |
