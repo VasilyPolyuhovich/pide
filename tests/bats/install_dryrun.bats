@@ -66,3 +66,33 @@ teardown() {
   [ ! -e "$HOME/.pide" ]
   [ "$(cat "$HOME/.pi/agent/settings.json")" = keep ]
 }
+
+@test "uninstall removes the link and the directories install.sh created, if empty" {
+  mkdir -p "$HOME/.pide/share/bin" "$HOME/.local/bin"
+  ln -s "$HOME/.pide/share/bin/pide" "$HOME/.local/bin/pide"
+  jq -n --arg a "$HOME/.local/bin" --arg b "$HOME/.local" \
+    '{createdDirs: [$a, $b], links: []}' > "$HOME/.pide/install-manifest.json"
+  run "$ROOT/install.sh" --uninstall --yes
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.pide" ]
+  [ ! -e "$HOME/.local" ]
+}
+
+@test "uninstall keeps a created directory that now holds other files" {
+  mkdir -p "$HOME/.pide" "$HOME/.local/bin"
+  echo mine > "$HOME/.local/bin/other-tool"
+  jq -n --arg a "$HOME/.local/bin" --arg b "$HOME/.local" \
+    '{createdDirs: [$a, $b], links: []}' > "$HOME/.pide/install-manifest.json"
+  run "$ROOT/install.sh" --uninstall --yes
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/.local/bin/other-tool")" = mine ]
+  [[ "$output" == *"Kept $HOME/.local/bin (not empty)"* ]]
+}
+
+@test "uninstall leaves pre-existing directories alone (not in the manifest)" {
+  mkdir -p "$HOME/.pide" "$HOME/.local/bin"
+  jq -n '{createdDirs: [], links: []}' > "$HOME/.pide/install-manifest.json"
+  run "$ROOT/install.sh" --uninstall --yes
+  [ "$status" -eq 0 ]
+  [ -d "$HOME/.local/bin" ]
+}
