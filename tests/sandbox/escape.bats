@@ -133,6 +133,13 @@ write_allowed() {
   [ "$status" -ne 0 ]
   [ "$(readlink "$HOME/.pide/agent/extensions/pi-permission-system/logs")" = "$HOME/.pide/state/permission-logs" ]
 }
+@test "write subagent missions through their symlink is allowed" { write_allowed "$HOME/.pide/agent/missions/m.json"; }
+@test "replacing the subagent missions symlink is denied" {
+  sb /usr/bin/true # creates the link
+  run sb /bin/sh -c 'rm -f "$1" && ln -s /tmp "$1"' sh "$HOME/.pide/agent/missions"
+  [ "$status" -ne 0 ]
+  [ "$(readlink "$HOME/.pide/agent/missions")" = "$HOME/.pide/state/missions" ]
+}
 @test "replacing Pi's models-store.json symlink is denied" {
   sb /usr/bin/true # creates the link
   run sb /bin/sh -c 'rm -f "$1" && ln -s /tmp/x "$1"' sh "$HOME/.pide/agent/models-store.json"

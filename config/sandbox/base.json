@@ -37,7 +37,8 @@
       "~/.pide/agent/auth.json.lock",
       "~/.pide/state/pi",
       "~/.pide/agent/pi-plan-mode",
-      "~/.pide/state/permission-logs"
+      "~/.pide/state/permission-logs",
+      "~/.pide/state/missions"
     ],
     "denyWrite": [
       "**/.pi",
