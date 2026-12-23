@@ -31,16 +31,46 @@ teardown() {
   [[ "$output" == *"Dry run finished"* ]]
 }
 
-@test "a missing model host stops a non-interactive install" {
-  run "$ROOT/install.sh" --dry-run --yes --model-id qwen-test
+@test "a missing endpoint stops a non-interactive install and says what is needed" {
+  run "$ROOT/install.sh" --dry-run --yes --model qwen-test
   [ "$status" -ne 0 ]
-  [[ "$output" == *"--model-host"* ]]
+  [[ "$output" == *"--url https://"* ]]
+}
+
+@test "any OpenAI-compatible base URL is accepted, with a path and a trailing slash" {
+  run "$ROOT/install.sh" --dry-run --yes --url https://qwen-router.example.workers.dev/v1/ --model qwen-test
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"qwen-router / qwen-test at https://qwen-router.example.workers.dev/v1"* ]]
+}
+
+@test "a pasted .../chat/completions URL is trimmed to the base URL" {
+  run "$ROOT/install.sh" --dry-run --yes --url https://api.example.com/v1/chat/completions --model m --name ex
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ex / m at https://api.example.com/v1"* ]]
+}
+
+@test "localhost is refused with the reason" {
+  run "$ROOT/install.sh" --dry-run --yes --url http://localhost:8000/v1 --model m
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"sandbox only reaches public hosts"* ]]
+}
+
+@test "without --model the error lists the models the endpoint offers" {
+  local port=18197
+  echo "[]" > "$BATS_TEST_TMPDIR/script.json"
+  /usr/bin/python3 "$ROOT/tests/smoke/mock_llm.py" "$port" "$BATS_TEST_TMPDIR/script.json" "$BATS_TEST_TMPDIR/req.jsonl" &
+  local pid=$!
+  sleep 1
+  run "$ROOT/install.sh" --dry-run --yes --url "http://localtest.me:$port/v1"
+  kill "$pid" || true
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"offers: mock-model"* ]]
 }
 
 @test "a wildcard model host is rejected" {
   run "$ROOT/install.sh" --dry-run --yes --model-host '*.proxy.runpod.net' --model-id x
   [ "$status" -ne 0 ]
-  [[ "$output" == *"exact host"* ]]
+  [[ "$output" == *"not a host name pide can allow"* ]]
 }
 
 @test "an unknown option is rejected" {

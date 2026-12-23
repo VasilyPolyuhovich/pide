@@ -272,7 +272,7 @@ pide_config() {
 }
 
 # pide provider list | add <name> [--url URL] [--api API] [--model ID]... |
-#                      use <name> [model] | rm <name>
+#                      models <name> | use <name> [model] | rm <name>
 # anthropic and openai are known: --url and --api default to their APIs.
 pide_provider() {
   local cmd="${1:-list}" cfg name
@@ -286,7 +286,7 @@ pide_provider() {
       name="${1:-}"
       [ -n "$name" ] || { _pide_err "usage: pide provider add <name> [--url URL] [--api API] [--model ID]..."; return 2; }
       shift
-      local url="" api="" models='[]'
+      local url="" api="" models='[]' new_key=""
       case "$name" in
         anthropic) url="https://api.anthropic.com" api="anthropic-messages" ;;
         openai) url="https://api.openai.com/v1" api="openai-responses" ;;
@@ -300,9 +300,43 @@ pide_provider() {
         esac
       done
       [ -n "$url" ] || { _pide_err "provider $name needs --url (e.g. https://abc-8000.proxy.runpod.net/v1)"; return 2; }
+      url="$(config_normalize_url "$url")"
+      local problem
+      problem="$(config_url_problem "$url")"
+      [ -z "$problem" ] || { _pide_err "--url $url: $problem"; return 2; }
       case "$name" in
         anthropic | openai) ;;
-        *) [ -n "$api" ] || api="openai-completions" ;;
+        *)
+          [ -n "$api" ] || api="openai-completions"
+          if [ "$models" = '[]' ]; then
+            [ -t 0 ] || { _pide_err "provider $name needs --model <id> (run in a terminal to pick one from the endpoint's list)"; return 2; }
+            local listed choice n
+            printf 'API key for %s (hidden; empty if none): ' "$name" >&2
+            IFS= read -rs new_key || return 1
+            printf '\n' >&2
+            while :; do
+              if listed="$(config_fetch_models "$url" "$api" "$new_key")"; then
+                n="$(printf '%s\n' "$listed" | wc -l | tr -d ' ')"
+                printf '%s\n' "$listed" | awk '{ printf "  %2d) %s\n", NR, $0 }' >&2
+                printf 'Model (number or id, q to cancel) [1]: ' >&2
+                IFS= read -r choice || return 1
+                choice="${choice:-1}"
+                case "$choice" in q | Q) echo "Cancelled; nothing changed." >&2; return 1 ;; esac
+                if printf '%s' "$choice" | grep -Eq '^[0-9]+$'; then
+                  [ "$choice" -ge 1 ] && [ "$choice" -le "$n" ] || { echo "  Pick 1 to $n." >&2; continue; }
+                  choice="$(printf '%s\n' "$listed" | sed -n "${choice}p")"
+                fi
+              else
+                printf 'Model id (q to cancel): ' >&2
+                IFS= read -r choice || return 1
+                case "$choice" in q | Q) echo "Cancelled; nothing changed." >&2; return 1 ;; esac
+              fi
+              printf '%s' "$choice" | grep -Eq '^[^[:space:]]+$' && break
+              echo "  A model id has no spaces." >&2
+            done
+            models="$(jq -c --arg m "$choice" '[$m]' <<< '[]')"
+          fi
+          ;;
       esac
       cfg="$(config_load)" || return 1
       jq --arg n "$name" --arg url "$url" --arg api "$api" --argjson models "$models" '
@@ -310,7 +344,23 @@ pide_provider() {
           + (if $api != "" then {api: $api} else {} end)
           + (if ($models | length) > 0 then {models: $models} else {} end))' <<< "$cfg" |
         _config_save || return 1
-      echo "Added provider $name. Store its key: pide keys set $name; make it active: pide provider use $name <model>"
+      if [ -n "$new_key" ]; then
+        config_store_key "$name" "$new_key" && echo "Stored the key as pide.$name in the Keychain."
+        new_key=""
+        echo "Added provider $name. Make it active: pide provider use $name"
+      else
+        echo "Added provider $name. Store its key: pide keys set $name; make it active: pide provider use $name <model>"
+      fi
+      ;;
+    models)
+      name="${1:-}"
+      [ -n "$name" ] || { _pide_err "usage: pide provider models <name>"; return 2; }
+      cfg="$(config_load)" || return 1
+      jq -e --arg n "$name" '.providers[$n]' > /dev/null <<< "$cfg" || { _pide_err "no provider $name"; return 1; }
+      local key=""
+      key="$(security find-generic-password -s "pide.$name" -w 2> /dev/null)" || key=""
+      config_fetch_models "$(jq -r --arg n "$name" '.providers[$n].url' <<< "$cfg")" \
+        "$(jq -r --arg n "$name" '.providers[$n].api // "openai-completions"' <<< "$cfg")" "$key" || return 1
       ;;
     use)
       name="${1:-}"
@@ -335,8 +385,106 @@ pide_provider() {
       echo "Removed provider $name (its Keychain key stays: pide keys rm $name)."
       ;;
     -h | --help | help)
-      echo "usage: pide provider [list] | add <name> [--url URL] [--api API] [--model ID]... | use <name> [model] | rm <name>"
+      echo "usage: pide provider [list] | add <name> --url URL [--api API] [--model ID]... | models <name> | use <name> [model] | rm <name>"
       ;;
     *) _pide_err "unknown provider command: $cmd"; return 2 ;;
   esac
+}
+
+# Model ids an endpoint offers, one per line (GET <url>/models, the OpenAI
+# list format; Anthropic: <url>/v1/models). The key goes to curl through a
+# file descriptor, never argv. On failure, prints why and what to check on
+# stderr, and returns 1 (no answer / HTTP error) or 3 (no models listed).
+config_fetch_models() { # <url> <api> <key>
+  local url="${1%/}" api="$2" key="$3" murl hdr out code body
+  case "$api" in
+    anthropic-messages)
+      murl="$url/v1/models"
+      hdr="anthropic-version: 2023-06-01"
+      [ -z "$key" ] || hdr="$hdr"$'\n'"x-api-key: $key"
+      ;;
+    *)
+      murl="$url/models"
+      hdr=""
+      [ -z "$key" ] || hdr="Authorization: Bearer $key"
+      ;;
+  esac
+  out="$(/usr/bin/curl -sS --max-time 20 -w '\n%{http_code}' -H @<(printf '%s\n' "$hdr") "$murl" 2>&1)" || true
+  code="${out##*$'\n'}"
+  body="${out%$'\n'*}"
+  case "$code" in
+    200)
+      if ! jq -r '.data[]?.id // empty' <<< "$body" 2> /dev/null | sort -u | grep .; then
+        echo "  $murl answered, but listed no models." >&2
+        return 3
+      fi
+      ;;
+    401 | 403)
+      echo "  The server refused the key (HTTP $code from $murl). Check the API key." >&2
+      return 1
+      ;;
+    404)
+      echo "  No model list at $murl (HTTP 404). The base URL is the part before" >&2
+      echo "  /chat/completions; for most servers it ends with /v1." >&2
+      return 1
+      ;;
+    000 | "")
+      echo "  Could not reach $murl: $(printf '%s' "$body" | head -1 | sed 's/^curl: ([0-9]*) //')" >&2
+      echo "  Is the server running, and is the URL right?" >&2
+      return 1
+      ;;
+    *)
+      echo "  HTTP $code from $murl: $(printf '%s' "$body" | head -c 200)" >&2
+      return 1
+      ;;
+  esac
+}
+
+# Store <key> as Keychain item pide.<provider>. The value goes to security on
+# stdin (its -i command mode), never in argv; a value that mode cannot quote
+# falls back to security's own hidden prompt.
+config_store_key() { # <provider> <key>
+  local provider="$1" key="$2"
+  case "$key" in
+    *'"'* | *\\* | *$'\n'*)
+      echo "Paste the key once more at security's prompt (input is hidden)." >&2
+      security add-generic-password -U -s "pide.$provider" -a pide -l "pide $provider API key" -w
+      return
+      ;;
+  esac
+  printf 'add-generic-password -U -s "pide.%s" -a pide -l "pide %s API key" -w "%s"\n' \
+    "$provider" "$provider" "$key" | security -i > /dev/null
+}
+
+# A provider name from a URL: the first label of the host, lower-case.
+config_name_from_url() { # <url>
+  local h
+  h="$(printf '%s' "$1" | sed -E 's#^[a-zA-Z]+://##; s#[:/].*$##; s#\..*$##' | tr '[:upper:]_' '[:lower:]-')"
+  h="$(printf '%s' "$h" | sed -E 's/[^a-z0-9-]//g; s/^[^a-z]+//; s/-+$//')"
+  printf '%s' "${h:-custom}"
+}
+
+# Normalise what a user pastes as a base URL: trim, drop a trailing slash and
+# a trailing /chat/completions or /models.
+config_normalize_url() { # <url>
+  printf '%s' "$1" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s#/+$##; s#/(chat/completions|completions|models)$##'
+}
+
+# Why a URL cannot be used, or nothing when it can.
+config_url_problem() { # <url>
+  local url="$1" host
+  case "$url" in
+    https://* | http://*) ;;
+    *) echo "it must start with https:// (or http://)"; return ;;
+  esac
+  host="$(printf '%s' "$url" | sed -E 's#^[a-z]+://##; s#/.*$##')"
+  case "${host%%:*}" in
+    localhost | *.local | *.internal | *.lan)
+      echo "$host is on your machine or local network; the sandbox only reaches public hosts (see README, Known limits)"
+      return
+      ;;
+  esac
+  if ! printf '%s' "$host" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$'; then
+    echo "$host is not a host name pide can allow (a public name like api.example.com, optionally :port)"
+  fi
 }

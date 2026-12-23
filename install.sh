@@ -1,7 +1,12 @@
 #!/bin/bash
 # pide installer: turns this Mac into a sandboxed Pi coding-agent workstation.
 #
-#   ./install.sh [--dry-run] [--yes] [--model-host HOST] [--model-id ID]
+#   ./install.sh                      asks for the model endpoint (any
+#                                     OpenAI-compatible API, Anthropic or OpenAI)
+#   ./install.sh --yes --url https://api.example.com/v1 --model <id> [--name <provider>]
+#                                     non-interactive; the key from $PIDE_API_KEY
+#                                     (or later: pide keys set)
+#   ./install.sh --dry-run            show every step, change nothing
 #   ./install.sh --uninstall [--dry-run] [--yes]
 #
 # Everything goes into ~/.pide plus one link, ~/.local/bin/pide. The user's
@@ -22,6 +27,8 @@ YES=0
 UNINSTALL=0
 MODEL_HOST=""
 MODEL_ID=""
+MODEL_URL=""
+NEW_NAME_FLAG=""
 
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -64,7 +71,7 @@ write_file() {
 }
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -72,8 +79,10 @@ while [ "$#" -gt 0 ]; do
     --dry-run) DRY=1 ;;
     --yes | -y) YES=1 ;;
     --uninstall) UNINSTALL=1 ;;
+    --url) MODEL_URL="${2:?--url needs a value}"; shift ;;
+    --model | --model-id) MODEL_ID="${2:?--model needs a value}"; shift ;;
+    --name) NEW_NAME_FLAG="${2:?--name needs a value}"; shift ;;
     --model-host) MODEL_HOST="${2:?--model-host needs a value}"; shift ;;
-    --model-id) MODEL_ID="${2:?--model-id needs a value}"; shift ;;
     -h | --help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
@@ -154,40 +163,151 @@ xcode-select -p > /dev/null 2>&1 || die "Xcode Command Line Tools missing: run x
 command -v jq > /dev/null || die "jq missing (ships with macOS 15)"
 [ "$DRY" -eq 1 ] && say "Dry run: nothing will be changed"
 
-# Configuration (~/.pide/pide.json, lib/config.sh): kept when it exists, or
-# migrated from an older install; otherwise the vLLM endpoint comes from the
-# flags or a prompt. --model-host / --model-id update the "runpod" provider
-# and make it active.
+# Configuration (~/.pide/pide.json, lib/config.sh). An existing file is kept
+# (change it with `pide provider ...` or `pide config edit`); an older
+# install is migrated. Otherwise the model endpoint comes from the flags
+# (--url/--model, or --model-host/--model-id) or from the questions below.
 # shellcheck disable=SC2317,SC2329  # called by lib/config.sh
 _pide_err() { echo "install.sh: $*" >&2; }
 # shellcheck source=lib/config.sh
 . "$REPO/lib/config.sh"
 CONFIG_FILE="$PIDE_HOME/pide.json"
-host_re='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$'
+NEW_NAME="" NEW_API="openai-completions" NEW_KEY=""
+
+ask_secret() { # <prompt>: a hidden line on stdout
+  local answer
+  printf '%s: ' "$1" >&2
+  IFS= read -rs answer || exit 1
+  printf '\n' >&2
+  printf '%s' "$answer"
+}
+
+# Interactive endpoint setup: sets NEW_NAME, MODEL_URL, NEW_API, MODEL_ID and
+# NEW_KEY. Invalid answers are asked again; q quits the installer.
+setup_endpoint() {
+  say "Model endpoint"
+  cat >&2 << 'TXT'
+    pide needs a model to talk to: any OpenAI-compatible API (vLLM, llama.cpp
+    server, LiteLLM, OpenRouter, a proxy or worker in front of one of them),
+    or Anthropic / OpenAI directly. You need:
+      - the base URL: the part before /chat/completions, usually ending in /v1,
+        e.g. https://openrouter.ai/api/v1 or https://<pod-id>-8000.proxy.runpod.net/v1
+      - the API key, if the server needs one (for vLLM: its --api-key value)
+      - a model: pide asks the server which ones it offers
+    The host must be reachable from the internet: the sandbox blocks
+    localhost and local-network addresses. Type q at any question to quit.
+TXT
+  local kind problem models n choice next
+  kind="$(ask "Provider: 1) OpenAI-compatible endpoint  2) Anthropic  3) OpenAI" 1 '^[123qQ]$')"
+  case "$kind" in
+    q | Q) die "cancelled; nothing was installed" ;;
+    2) NEW_NAME=anthropic MODEL_URL="https://api.anthropic.com" NEW_API=anthropic-messages ;;
+    3) NEW_NAME=openai MODEL_URL="https://api.openai.com/v1" NEW_API=openai-responses ;;
+  esac
+  while :; do
+    if [ "$kind" = 1 ]; then
+      while :; do
+        MODEL_URL="$(config_normalize_url "$(ask "Base URL" "${MODEL_URL:-}" '.')")"
+        case "$MODEL_URL" in q | Q) die "cancelled; nothing was installed" ;; esac
+        problem="$(config_url_problem "$MODEL_URL")"
+        [ -z "$problem" ] && break
+        echo "  Not usable: $problem" >&2
+        MODEL_URL=""
+      done
+    fi
+    NEW_KEY="$(ask_secret "API key (hidden; leave empty if the server needs none)")"
+    SETUP_ASKED_KEY=1
+    echo "  Asking $MODEL_URL for its models..." >&2
+    if models="$(config_fetch_models "$MODEL_URL" "$NEW_API" "$NEW_KEY")"; then
+      break
+    fi
+    # A base URL without /v1 is the most common mistake: try it once.
+    case "$MODEL_URL" in
+      */v1) ;;
+      *)
+        if models="$(config_fetch_models "$MODEL_URL/v1" "$NEW_API" "$NEW_KEY" 2> /dev/null)"; then
+          echo "  Found models at $MODEL_URL/v1; using that as the base URL." >&2
+          MODEL_URL="$MODEL_URL/v1"
+          break
+        fi
+        ;;
+    esac
+    next="$(ask "r) enter the URL and key again  m) type the model id yourself  q) quit" r '^[rRmMqQ]$')"
+    case "$next" in
+      q | Q) die "cancelled; nothing was installed" ;;
+      m | M) models="" && break ;;
+    esac
+  done
+
+  if [ -n "$models" ]; then
+    n="$(printf '%s\n' "$models" | wc -l | tr -d ' ')"
+    echo "  Models on this endpoint:" >&2
+    printf '%s\n' "$models" | awk '{ printf "    %2d) %s\n", NR, $0 }' >&2
+    while :; do
+      choice="$(ask "Model (number or id)" 1 '.')"
+      case "$choice" in q | Q) die "cancelled; nothing was installed" ;; esac
+      if printf '%s' "$choice" | grep -Eq '^[0-9]+$'; then
+        if [ "$choice" -ge 1 ] && [ "$choice" -le "$n" ]; then
+          MODEL_ID="$(printf '%s\n' "$models" | sed -n "${choice}p")"
+          break
+        fi
+        echo "  Pick 1 to $n, or type a model id." >&2
+      elif printf '%s' "$choice" | grep -Eq '^[^[:space:]]+$'; then
+        MODEL_ID="$choice"
+        break
+      else
+        echo "  A model id has no spaces." >&2
+      fi
+    done
+  else
+    MODEL_ID="$(ask "Model id" "" '^[^[:space:]]+$')"
+    case "$MODEL_ID" in q | Q) die "cancelled; nothing was installed" ;; esac
+  fi
+
+  if [ "$kind" = 1 ]; then
+    while :; do
+      NEW_NAME="$(ask "Short name for this provider" "$(config_name_from_url "$MODEL_URL")" '.')"
+      case "$NEW_NAME" in q | Q) die "cancelled; nothing was installed" ;; esac
+      printf '%s' "$NEW_NAME" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' && break
+      echo "  Use lower-case letters, digits and -, starting with a letter." >&2
+    done
+  fi
+}
+
 CONFIG_JSON=""
 if [ -f "$CONFIG_FILE" ]; then
   CONFIG_JSON="$(cat "$CONFIG_FILE")"
 else
   CONFIG_JSON="$(config_from_legacy "$AGENT")"
 fi
-if [ -z "$CONFIG_JSON" ] || [ -n "$MODEL_HOST$MODEL_ID" ]; then
-  if [ -n "$CONFIG_JSON" ]; then
-    [ -n "$MODEL_HOST" ] || MODEL_HOST="$(jq -r '.providers.runpod.url // empty | capture("^https?://(?<h>[^/]+)").h' <<< "$CONFIG_JSON")"
-    [ -n "$MODEL_ID" ] || MODEL_ID="$(jq -r '(.providers.runpod.models // [])[0] // empty' <<< "$CONFIG_JSON")"
+if [ -n "$MODEL_HOST" ]; then
+  # --model-host is the older form: a vLLM host, as the "runpod" provider.
+  MODEL_URL="https://$MODEL_HOST/v1"
+  NEW_NAME="${NEW_NAME_FLAG:-runpod}"
+fi
+if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
+  if [ -z "$MODEL_URL" ] && [ -z "$MODEL_ID" ] && interactive; then
+    setup_endpoint
+  else
+    MODEL_URL="$(config_normalize_url "$MODEL_URL")"
+    [ -n "$MODEL_URL" ] || die "the model endpoint is needed: --url https://.../v1 --model <id> (or run ./install.sh in a terminal to be asked)"
+    problem="$(config_url_problem "$MODEL_URL")"
+    [ -z "$problem" ] || die "--url $MODEL_URL: $problem"
+    NEW_KEY="${PIDE_API_KEY:-}"
+    if [ -z "$MODEL_ID" ]; then
+      models="$(config_fetch_models "$MODEL_URL" "$NEW_API" "$NEW_KEY" || true)"
+      die "the model is needed: --model <id>${models:+; $MODEL_URL offers: $(printf '%s' "$models" | tr '\n' ' ')}"
+    fi
+    [ -n "$NEW_NAME" ] || NEW_NAME="${NEW_NAME_FLAG:-$(config_name_from_url "$MODEL_URL")}"
   fi
-  if [ -z "$MODEL_HOST" ] && interactive; then
-    MODEL_HOST="$(ask "vLLM host (exact, e.g. abc123-8000.proxy.runpod.net)" "" "$host_re")"
-  fi
-  if [ -z "$MODEL_ID" ] && interactive; then
-    MODEL_ID="$(ask "Model id served by vLLM" "" '^[^[:space:]]+$')"
-  fi
-  [ -n "$MODEL_HOST" ] || die "model host needed: --model-host HOST"
-  [ -n "$MODEL_ID" ] || die "model id needed: --model-id ID"
-  printf '%s' "$MODEL_HOST" | grep -Eq "$host_re" || die "model host must be an exact host name: $MODEL_HOST"
-  CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --arg url "https://$MODEL_HOST/v1" --arg m "$MODEL_ID" '
+  CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --arg n "$NEW_NAME" --arg url "$MODEL_URL" \
+    --arg api "$NEW_API" --arg m "$MODEL_ID" '
     {version: 1, profile: "default", maskKeys: true} + ($c // {})
-    | .providers.runpod = {url: $url, api: "openai-completions", models: [$m]}
-    | .provider = "runpod" | .model = $m')"
+    | .providers[$n] = ({url: $url, api: $api}
+        + (if ($n | IN("anthropic", "openai")) then {} else {models: [$m]} end))
+    | .provider = $n | .model = $m')"
+elif interactive; then
+  say "Using $CONFIG_FILE (change it with: pide config, pide provider add|use)"
 fi
 config_check "$CONFIG_JSON" || die "invalid configuration in $CONFIG_FILE: fix it (pide config edit) or remove the file"
 ACTIVE="$(config_get .provider <<< "$CONFIG_JSON")"
@@ -324,7 +444,18 @@ esac
 
 # ---------------------------------------------------------------------------
 key_status="present"
-if ! security find-generic-password -s "pide.$ACTIVE" > /dev/null 2>&1; then
+if [ -n "$NEW_NAME" ] && [ "$NEW_NAME" = "$ACTIVE" ] && { [ -n "$NEW_KEY" ] || [ "${SETUP_ASKED_KEY:-0}" = 1 ]; }; then
+  # A server that needs no key still gets a placeholder: Pi wants a value.
+  [ -n "$NEW_KEY" ] || NEW_KEY="no-key"
+  if [ "$DRY" -eq 1 ]; then
+    say "Would store the $ACTIVE API key in the Keychain (item pide.$ACTIVE)"
+    key_status="would be stored"
+  elif config_store_key "$ACTIVE" "$NEW_KEY"; then
+    key_status="stored"
+  else
+    key_status="missing"
+  fi
+elif ! security find-generic-password -s "pide.$ACTIVE" > /dev/null 2>&1; then
   key_status="missing"
   if interactive && [ "$DRY" -eq 0 ]; then
     say "Store the $ACTIVE API key in the Keychain (input is hidden)"
@@ -335,6 +466,7 @@ if ! security find-generic-password -s "pide.$ACTIVE" > /dev/null 2>&1; then
     fi
   fi
 fi
+NEW_KEY=""
 
 say "Summary"
 if [ "$DRY" -eq 0 ]; then
