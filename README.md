@@ -11,11 +11,13 @@ the package registries. This holds for every program it starts, not only for
 the agent itself.
 
 One command installs everything, with pinned versions. Bring your own model:
-a vLLM server (for example on RunPod), Anthropic or OpenAI.
+any OpenAI-compatible API (vLLM, llama.cpp server, LiteLLM, OpenRouter, a
+proxy in front of one of them), Anthropic or OpenAI. The installer asks for
+the base URL and key, then lets you pick from the models the endpoint offers.
 
 ```sh
 git clone https://github.com/VasilyPolyuhovich/pide.git && cd pide
-./install.sh                          # asks for the model endpoint and API key
+./install.sh                          # asks for the endpoint URL and key, lists its models
 cd ~/code/my-project && pide          # Pi, inside the sandbox
 ```
 
@@ -65,8 +67,11 @@ cd ~/code/my-project && pide          # Pi, inside the sandbox
 
 ```sh
 ./install.sh --dry-run        # every step and its source; changes nothing
-./install.sh --yes --model-host abc-8000.proxy.runpod.net --model-id Qwen/Qwen3-Coder
-pide keys set                 # then store the key (hidden prompt, never in argv)
+./install.sh --yes --url https://api.example.com/v1 --model <id> [--name <provider>]
+                              # key from $PIDE_API_KEY, or later: pide keys set
+                              # without --model, the error lists the endpoint's models
+                              # https only: a key is never sent over plain http
+                              # (PIDE_ALLOW_HTTP=1 overrides, e.g. a trusted LAN proxy)
 pide doctor                   # checks every requirement R1–R9 by name
 ./install.sh --uninstall      # removes ~/.pide, the link and the dirs it created
 ```
@@ -98,7 +103,8 @@ edit it.
 ```sh
 pide config                                     # what is configured, which keys are stored
 pide provider add anthropic                     # anthropic and openai are known
-pide provider add qwen --url https://abc-8000.proxy.runpod.net/v1 --model Qwen/Qwen3-Coder
+pide provider add qwen --url https://abc-8000.proxy.runpod.net/v1   # asks the key, lists models
+pide provider models qwen                       # the models an endpoint offers
 pide keys set anthropic                         # Keychain item pide.anthropic
 pide provider use anthropic claude-sonnet-5-5   # the active provider and model
 pide config set profile strict
