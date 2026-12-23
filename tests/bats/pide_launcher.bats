@@ -579,3 +579,19 @@ FAKE
   [ "$status" -eq 0 ]
   [ ! -e "$TMP/keychain/pide.qwen" ]
 }
+
+@test "provider add removes the new key again when pide.json cannot be written" {
+  chmod 0555 "$HOME/.pide"
+  run "$ROOT/bin/pide" provider add qwen --url https://qwen.example.com/v1 --model m
+  chmod 0755 "$HOME/.pide"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"could not write"* ]]
+  [ ! -e "$TMP/keychain/pide.qwen" ]
+}
+
+@test "an unreadable Keychain counts as a key that must not be rebound" {
+  printf '#!/bin/sh\nexit 51\n' > "$TMP/bin/security"
+  run "$ROOT/bin/pide" provider add qwen --url https://qwen.example.com/v1 --model m
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"cannot check the Keychain for pide.qwen"* ]]
+}

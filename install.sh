@@ -322,8 +322,9 @@ config_check "$CONFIG_JSON" || die "invalid configuration in $CONFIG_FILE: fix i
 ACTIVE="$(config_get .provider <<< "$CONFIG_JSON")"
 ACTIVE_MODEL="$(config_get .model <<< "$CONFIG_JSON")"
 ACTIVE_URL="$(jq -r --arg p "$ACTIVE" '.providers[$p].url' <<< "$CONFIG_JSON")"
-# A key entered for this endpoint is stored before anything is written, so
-# the configuration never points a stored key at a new host; failing stops.
+# A key entered for this endpoint is stored right before pide.json is written
+# (after every download and install step), so a failed install never leaves
+# the new key next to a configuration that still names the old host.
 NEW_KEY_DONE=0
 NEW_KEY_STATUS=""
 if [ -n "$NEW_NAME" ] && [ "$NEW_NAME" = "$ACTIVE" ] && { [ -n "$NEW_KEY" ] || [ "${SETUP_ASKED_KEY:-0}" = 1 ]; }; then
@@ -334,10 +335,8 @@ if [ -n "$NEW_NAME" ] && [ "$NEW_NAME" = "$ACTIVE" ] && { [ -n "$NEW_KEY" ] || [
     say "Would store the $ACTIVE API key in the Keychain (item pide.$ACTIVE)"
     NEW_KEY_STATUS="would be stored"
   else
-    config_store_key "$ACTIVE" "$NEW_KEY" || die "could not store the key in the Keychain; nothing was changed"
     NEW_KEY_STATUS="stored"
   fi
-  NEW_KEY=""
 fi
 
 # ---------------------------------------------------------------------------
@@ -424,7 +423,18 @@ packages_json="$({
   for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done
   printf '%s\n' "$SHARE/extensions"
 } | jq -R . | jq -s .)"
-jq . <<< "$CONFIG_JSON" | write_file "$CONFIG_FILE" 0644
+if [ "$NEW_KEY_DONE" = 1 ] && [ "$DRY" -eq 0 ]; then
+  config_store_key "$ACTIVE" "$NEW_KEY" || die "could not store the key in the Keychain; $CONFIG_FILE was not changed"
+  NEW_KEY=""
+  # If pide.json cannot be written, the new key must not stay behind for the
+  # old host: remove it (fail closed: a missing key, never a misbound one).
+  if ! jq . <<< "$CONFIG_JSON" | write_file "$CONFIG_FILE" 0644; then
+    security delete-generic-password -s "pide.$ACTIVE" > /dev/null 2>&1 || true
+    die "could not write $CONFIG_FILE; removed the new key pide.$ACTIVE again"
+  fi
+else
+  jq . <<< "$CONFIG_JSON" | write_file "$CONFIG_FILE" 0644
+fi
 jq -n --argjson packages "$packages_json" --arg provider "$ACTIVE" --arg model "$ACTIVE_MODEL" --arg skills "$SHARE/skills" '{
   packages: $packages,
   skills: [$skills],

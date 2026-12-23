@@ -144,17 +144,20 @@ config_from_legacy() { # <agent-dir>
 }
 
 # Write stdin to <path> only when it differs; mode 0644. Returns 0 if written.
+# Returns 0 when written, 1 when unchanged, 2 when the write failed.
 _config_write_if_changed() { # <path>
   local path="$1" tmp
-  mkdir -p "$(dirname "$path")"
-  tmp="$(mktemp "$(dirname "$path")/.pide-cfg.XXXXXX")"
-  cat > "$tmp"
+  mkdir -p "$(dirname "$path")" || return 2
+  tmp="$(mktemp "$(dirname "$path")/.pide-cfg.XXXXXX")" || return 2
+  cat > "$tmp" || { rm -f "$tmp"; return 2; }
   if [ -f "$path" ] && cmp -s "$tmp" "$path"; then
     rm -f "$tmp"
     return 1
   fi
-  chmod 0644 "$tmp"
-  mv -f "$tmp" "$path"
+  if ! { chmod 0644 "$tmp" && mv -f "$tmp" "$path"; }; then
+    rm -f "$tmp"
+    return 2
+  fi
 }
 
 # Read and check the configuration: prints it on stdout. When pide.json is
@@ -194,7 +197,9 @@ _config_save() {
   local cfg
   cfg="$(jq . 2> /dev/null)" || { _pide_err "not valid JSON"; return 1; }
   config_check "$cfg" || return 1
-  printf '%s\n' "$cfg" | _config_write_if_changed "$PIDE_CONFIG" || true
+  local rc=0
+  printf '%s\n' "$cfg" | _config_write_if_changed "$PIDE_CONFIG" || rc=$?
+  [ "$rc" -ne 2 ] || { _pide_err "could not write $PIDE_CONFIG"; return 1; }
 }
 
 _config_show() {
@@ -346,18 +351,24 @@ pide_provider() {
         _pide_err "$problem. Run without --model to enter the key, or remove the old key first: pide keys rm $name"
         return 1
       fi
-      if [ -n "$new_key" ]; then
-        # The key is stored before the configuration points at the new URL.
-        config_store_key "$name" "$new_key" || { new_key=""; return 1; }
-        new_key=""
-        echo "Stored the key as pide.$name in the Keychain."
-        stored=1
-      fi
-      jq --arg n "$name" --arg url "$url" --arg api "$api" --argjson models "$models" '
+      local new_cfg
+      new_cfg="$(jq --arg n "$name" --arg url "$url" --arg api "$api" --argjson models "$models" '
         .providers[$n] = ({url: $url}
           + (if $api != "" then {api: $api} else {} end)
-          + (if ($models | length) > 0 then {models: $models} else {} end))' <<< "$cfg" |
-        _config_save || return 1
+          + (if ($models | length) > 0 then {models: $models} else {} end))' <<< "$cfg")" || return 1
+      config_check "$new_cfg" || { new_key=""; return 1; }
+      if [ -n "$new_key" ]; then
+        # Stored only once the new configuration is known to be valid.
+        config_store_key "$name" "$new_key" || { new_key=""; return 1; }
+        new_key=""
+        stored=1
+      fi
+      if ! _config_save <<< "$new_cfg"; then
+        # Fail closed: a new key never stays behind for the old host.
+        [ "$stored" = 0 ] || security delete-generic-password -s "pide.$name" > /dev/null 2>&1 || true
+        return 1
+      fi
+      [ "$stored" = 0 ] || echo "Stored the key as pide.$name in the Keychain."
       if [ "$stored" = 1 ]; then
         echo "Added provider $name. Make it active: pide provider use $name"
       else
@@ -496,8 +507,13 @@ config_store_key() { # <provider> <key>
 # is new in <cfg> or pointed elsewhere, the caller needs a new key (stored
 # before the configuration changes) or another name. Fails closed.
 config_key_rebind_problem() { # <name> <url> <cfg-json or empty>
-  local name="$1" url="$2" cfg="${3:-null}" old
-  security find-generic-password -s "pide.$name" > /dev/null 2>&1 || return 0
+  local name="$1" url="$2" cfg="${3:-null}" old rc=0
+  security find-generic-password -s "pide.$name" > /dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) ;;
+    44) return 0 ;; # errSecItemNotFound: no key to misbind
+    *) echo "cannot check the Keychain for pide.$name (security exit $rc)"; return 0 ;;
+  esac
   old="$(jq -r --arg n "$name" '.providers[$n].url // empty' <<< "$cfg" 2> /dev/null)" || old=""
   [ "$old" != "$url" ] || return 0
   if [ -n "$old" ]; then
