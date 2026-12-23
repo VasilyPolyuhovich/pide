@@ -330,7 +330,10 @@ pide_provider() {
                 choice="${choice:-1}"
                 case "$choice" in q | Q) echo "Cancelled; nothing changed." >&2; return 1 ;; esac
                 if printf '%s' "$choice" | grep -Eq '^[0-9]+$'; then
-                  [ "$choice" -ge 1 ] && [ "$choice" -le "$n" ] || { echo "  Pick 1 to $n." >&2; continue; }
+                  if [ "$choice" -lt 1 ] || [ "$choice" -gt "$n" ]; then
+                    echo "  Pick 1 to $n." >&2
+                    continue
+                  fi
                   choice="$(printf '%s\n' "$listed" | sed -n "${choice}p")"
                 fi
               else
