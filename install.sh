@@ -58,15 +58,18 @@ write_file() {
     cat > /dev/null
     return 0
   fi
-  mkdir -p "$(dirname "$path")"
-  tmp="$(mktemp "$(dirname "$path")/.pide-write.XXXXXX")"
-  cat > "$tmp"
+  # Every step is checked: callers may run this where set -e is off (if !).
+  mkdir -p "$(dirname "$path")" || return 1
+  tmp="$(mktemp "$(dirname "$path")/.pide-write.XXXXXX")" || return 1
+  cat > "$tmp" || { rm -f "$tmp"; return 1; }
   if [ -f "$path" ] && cmp -s "$tmp" "$path" && [ "$(stat -f '%Lp' "$path")" = "${mode#0}" ]; then
     rm -f "$tmp"
     return 0
   fi
-  chmod "$mode" "$tmp"
-  mv -f "$tmp" "$path"
+  if ! { chmod "$mode" "$tmp" && mv -f "$tmp" "$path"; }; then
+    rm -f "$tmp"
+    return 1
+  fi
   changed "$path"
 }
 
