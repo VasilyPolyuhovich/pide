@@ -165,3 +165,15 @@ EOF
   [[ "$output" == *"offers: good-model" ]]
   [[ "$output" != *$'\e'* ]]
 }
+
+@test "a stored key is not bound to a provider's new host without a new key" {
+  printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/security" # every Keychain item exists
+  mkdir -p "$HOME/.pide"
+  echo '{"version":1,"provider":"qwen","model":"m","providers":{"qwen":{"url":"https://old.example.com/v1","api":"openai-completions","models":["m"]}}}' > "$HOME/.pide/pide.json"
+  run "$ROOT/install.sh" --dry-run --yes --url https://new.example.com/v1 --model m --name qwen
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"holds the key for https://old.example.com/v1"* ]]
+  PIDE_API_KEY=new-key run "$ROOT/install.sh" --dry-run --yes --url https://new.example.com/v1 --model m --name qwen
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Would store the qwen API key"* ]]
+}

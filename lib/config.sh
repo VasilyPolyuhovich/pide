@@ -286,7 +286,7 @@ pide_provider() {
       name="${1:-}"
       [ -n "$name" ] || { _pide_err "usage: pide provider add <name> [--url URL] [--api API] [--model ID]..."; return 2; }
       shift
-      local url="" api="" models='[]' new_key=""
+      local url="" api="" models='[]' new_key="" stored=0
       case "$name" in
         anthropic) url="https://api.anthropic.com" api="anthropic-messages" ;;
         openai) url="https://api.openai.com/v1" api="openai-responses" ;;
@@ -341,14 +341,24 @@ pide_provider() {
           ;;
       esac
       cfg="$(config_load)" || return 1
+      problem="$(config_key_rebind_problem "$name" "$url" "$cfg")"
+      if [ -n "$problem" ] && [ -z "$new_key" ]; then
+        _pide_err "$problem. Run without --model to enter the key, or remove the old key first: pide keys rm $name"
+        return 1
+      fi
+      if [ -n "$new_key" ]; then
+        # The key is stored before the configuration points at the new URL.
+        config_store_key "$name" "$new_key" || { new_key=""; return 1; }
+        new_key=""
+        echo "Stored the key as pide.$name in the Keychain."
+        stored=1
+      fi
       jq --arg n "$name" --arg url "$url" --arg api "$api" --argjson models "$models" '
         .providers[$n] = ({url: $url}
           + (if $api != "" then {api: $api} else {} end)
           + (if ($models | length) > 0 then {models: $models} else {} end))' <<< "$cfg" |
         _config_save || return 1
-      if [ -n "$new_key" ]; then
-        config_store_key "$name" "$new_key" && echo "Stored the key as pide.$name in the Keychain."
-        new_key=""
+      if [ "$stored" = 1 ]; then
         echo "Added provider $name. Make it active: pide provider use $name"
       else
         echo "Added provider $name. Store its key: pide keys set $name; make it active: pide provider use $name <model>"
@@ -384,7 +394,12 @@ pide_provider() {
         { _pide_err "$name is the active provider; pide provider use another one first"; return 1; }
       jq -e --arg n "$name" '.providers[$n]' > /dev/null <<< "$cfg" || { _pide_err "no provider $name"; return 1; }
       jq --arg n "$name" 'del(.providers[$n])' <<< "$cfg" | _config_save || return 1
-      echo "Removed provider $name (its Keychain key stays: pide keys rm $name)."
+      # Its key goes too, so a later provider of that name cannot inherit it.
+      if security delete-generic-password -s "pide.$name" > /dev/null 2>&1; then
+        echo "Removed provider $name and its Keychain key pide.$name."
+      else
+        echo "Removed provider $name."
+      fi
       ;;
     -h | --help | help)
       echo "usage: pide provider [list] | add <name> --url URL [--api API] [--model ID]... | models <name> | use <name> [model] | rm <name>"
@@ -469,6 +484,27 @@ config_store_key() { # <provider> <key>
   esac
   printf 'add-generic-password -U -s "pide.%s" -a pide -l "pide %s API key" -w "%s"\n' \
     "$provider" "$provider" "$key" | security -i > /dev/null
+  # security -i exits 0 even when a command fails: read the value back.
+  [ "$(security find-generic-password -s "pide.$provider" -w 2> /dev/null)" = "$key" ] || {
+    _pide_err "could not store the key as pide.$provider in the Keychain"
+    return 1
+  }
+}
+
+# Why the Keychain key pide.<name> must not be used for <url>, or nothing. A
+# stored key belongs to the host it was entered for: when <name> has a key but
+# is new in <cfg> or pointed elsewhere, the caller needs a new key (stored
+# before the configuration changes) or another name. Fails closed.
+config_key_rebind_problem() { # <name> <url> <cfg-json or empty>
+  local name="$1" url="$2" cfg="${3:-null}" old
+  security find-generic-password -s "pide.$name" > /dev/null 2>&1 || return 0
+  old="$(jq -r --arg n "$name" '.providers[$n].url // empty' <<< "$cfg" 2> /dev/null)" || old=""
+  [ "$old" != "$url" ] || return 0
+  if [ -n "$old" ]; then
+    echo "pide.$name in the Keychain holds the key for $old, not $url"
+  else
+    echo "a Keychain key pide.$name exists from before; it is not known to belong to $url"
+  fi
 }
 
 # Why <name> cannot be used for <url>, or nothing: anthropic and openai are

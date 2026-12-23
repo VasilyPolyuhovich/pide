@@ -562,3 +562,20 @@ FAKE
   run "$ROOT/bin/pide" config set mask-keys off
   [ "$(jq -r .maskKeys "$HOME/.pide/pide.json")" = false ]
 }
+
+@test "provider add refuses to bind an existing Keychain key to a new host" {
+  echo old-key > "$TMP/keychain/pide.qwen"
+  run "$ROOT/bin/pide" provider add qwen --url https://qwen.example.com/v1 --model m
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not known to belong to https://qwen.example.com/v1"* ]]
+  [ "$(jq -r '.providers.qwen // "none"' "$HOME/.pide/pide.json")" = none ]
+}
+
+@test "provider rm removes the provider's Keychain key too" {
+  run "$ROOT/bin/pide" provider add qwen --url https://qwen.example.com/v1 --model m
+  [ "$status" -eq 0 ]
+  echo k > "$TMP/keychain/pide.qwen"
+  run "$ROOT/bin/pide" provider rm qwen
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMP/keychain/pide.qwen" ]
+}

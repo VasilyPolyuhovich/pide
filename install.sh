@@ -302,12 +302,12 @@ if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
     [ -n "$NEW_NAME" ] || NEW_NAME="${NEW_NAME_FLAG:-$(config_name_from_url "$MODEL_URL")}"
     problem="$(config_name_problem "$NEW_NAME" "$MODEL_URL")"
     [ -z "$problem" ] || die "provider $NEW_NAME: $problem"
-    # Never bind a stored key to a different host without a new key.
-    old_url="$(jq -r --arg n "$NEW_NAME" '.providers[$n].url // empty' <<< "${CONFIG_JSON:-null}" 2> /dev/null || true)"
-    if [ -z "$NEW_KEY" ] && [ -n "$old_url" ] && [ "$old_url" != "$MODEL_URL" ] \
-      && security find-generic-password -s "pide.$NEW_NAME" > /dev/null 2>&1; then
-      die "provider $NEW_NAME pointed at $old_url and has a stored key; for $MODEL_URL give its key (PIDE_API_KEY) or another --name"
-    fi
+  fi
+  # A stored key is never bound to another host without a new key (fails
+  # closed; the interactive setup always asks for the key).
+  problem="$(config_key_rebind_problem "$NEW_NAME" "$MODEL_URL" "${CONFIG_JSON:-null}")"
+  if [ -n "$problem" ] && [ -z "$NEW_KEY" ] && [ "${SETUP_ASKED_KEY:-0}" != 1 ]; then
+    die "$problem; give the key for $MODEL_URL (PIDE_API_KEY), another --name, or remove the old key (security delete-generic-password -s pide.$NEW_NAME)"
   fi
   CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --arg n "$NEW_NAME" --arg url "$MODEL_URL" \
     --arg api "$NEW_API" --arg m "$MODEL_ID" '
@@ -322,6 +322,23 @@ config_check "$CONFIG_JSON" || die "invalid configuration in $CONFIG_FILE: fix i
 ACTIVE="$(config_get .provider <<< "$CONFIG_JSON")"
 ACTIVE_MODEL="$(config_get .model <<< "$CONFIG_JSON")"
 ACTIVE_URL="$(jq -r --arg p "$ACTIVE" '.providers[$p].url' <<< "$CONFIG_JSON")"
+# A key entered for this endpoint is stored before anything is written, so
+# the configuration never points a stored key at a new host; failing stops.
+NEW_KEY_DONE=0
+NEW_KEY_STATUS=""
+if [ -n "$NEW_NAME" ] && [ "$NEW_NAME" = "$ACTIVE" ] && { [ -n "$NEW_KEY" ] || [ "${SETUP_ASKED_KEY:-0}" = 1 ]; }; then
+  # A server that needs no key still gets a placeholder: Pi wants a value.
+  [ -n "$NEW_KEY" ] || NEW_KEY="no-key"
+  NEW_KEY_DONE=1
+  if [ "$DRY" -eq 1 ]; then
+    say "Would store the $ACTIVE API key in the Keychain (item pide.$ACTIVE)"
+    NEW_KEY_STATUS="would be stored"
+  else
+    config_store_key "$ACTIVE" "$NEW_KEY" || die "could not store the key in the Keychain; nothing was changed"
+    NEW_KEY_STATUS="stored"
+  fi
+  NEW_KEY=""
+fi
 
 # ---------------------------------------------------------------------------
 say "Copying pide files to $SHARE"
@@ -453,17 +470,8 @@ esac
 
 # ---------------------------------------------------------------------------
 key_status="present"
-if [ -n "$NEW_NAME" ] && [ "$NEW_NAME" = "$ACTIVE" ] && { [ -n "$NEW_KEY" ] || [ "${SETUP_ASKED_KEY:-0}" = 1 ]; }; then
-  # A server that needs no key still gets a placeholder: Pi wants a value.
-  [ -n "$NEW_KEY" ] || NEW_KEY="no-key"
-  if [ "$DRY" -eq 1 ]; then
-    say "Would store the $ACTIVE API key in the Keychain (item pide.$ACTIVE)"
-    key_status="would be stored"
-  elif config_store_key "$ACTIVE" "$NEW_KEY"; then
-    key_status="stored"
-  else
-    key_status="missing"
-  fi
+if [ "$NEW_KEY_DONE" = 1 ]; then
+  key_status="$NEW_KEY_STATUS"
 elif ! security find-generic-password -s "pide.$ACTIVE" > /dev/null 2>&1; then
   key_status="missing"
   if interactive && [ "$DRY" -eq 0 ]; then
