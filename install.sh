@@ -284,9 +284,26 @@ if [ -f "$CONFIG_FILE" ]; then
 else
   CONFIG_JSON="$(config_from_legacy "$AGENT")"
 fi
+# An existing configuration that does not pass the checks is not a dead end:
+# say what is wrong, keep a copy, and set the endpoint up again.
+CONFIG_BAD=0
+if [ -n "$CONFIG_JSON" ] && ! problem="$(config_check "$CONFIG_JSON" 2>&1)"; then
+  if [ -z "$MODEL_HOST$MODEL_URL$MODEL_ID" ] && ! interactive; then
+    die "the existing configuration ${CONFIG_FILE} has a problem: $problem. Fix it (pide config edit), remove it, or give --url and --model"
+  fi
+  warn "the existing configuration has a problem: $problem"
+  warn "it is replaced; the old file is kept as $CONFIG_FILE.invalid"
+  CONFIG_BAD=1
+  CONFIG_JSON=""
+fi
 if [ -n "$MODEL_HOST" ]; then
   # --model-host is the older form: a vLLM host, as the "runpod" provider.
-  MODEL_URL="https://$MODEL_HOST/v1"
+  # A full URL given there is used as it is (as with --url).
+  case "$MODEL_HOST" in
+    *://*) MODEL_URL="$MODEL_HOST" ;;
+    */*) MODEL_URL="https://$MODEL_HOST" ;;
+    *) MODEL_URL="https://$MODEL_HOST/v1" ;;
+  esac
   NEW_NAME="${NEW_NAME_FLAG:-runpod}"
 fi
 if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
@@ -426,6 +443,9 @@ packages_json="$({
   for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done
   printf '%s\n' "$SHARE/extensions"
 } | jq -R . | jq -s .)"
+if [ "$CONFIG_BAD" = 1 ] && [ -f "$CONFIG_FILE" ]; then
+  run cp -p "$CONFIG_FILE" "$CONFIG_FILE.invalid"
+fi
 if [ "$NEW_KEY_DONE" = 1 ] && [ "$DRY" -eq 0 ]; then
   config_store_key "$ACTIVE" "$NEW_KEY" || die "could not store the key in the Keychain; $CONFIG_FILE was not changed"
   NEW_KEY=""

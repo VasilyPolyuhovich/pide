@@ -189,3 +189,24 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Would store the qwen API key"* ]]
 }
+
+@test "an invalid existing pide.json names the bad URL and is replaced by the flags" {
+  mkdir -p "$HOME/.pide"
+  echo '{"version":1,"provider":"runpod","model":"m","providers":{"runpod":{"url":"https://localhost:8000/v1","api":"openai-completions","models":["m"]}}}' > "$HOME/.pide/pide.json"
+  run "$ROOT/install.sh" --dry-run --yes
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"https://localhost:8000/v1"* ]]
+  [[ "$output" == *"--url and --model"* ]]
+  run "$ROOT/install.sh" --dry-run --yes --url https://api.example.com/v1 --model m
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pide.json.invalid"* ]]
+  [[ "$output" == *"api / m at https://api.example.com/v1"* ]]
+}
+
+@test "--model-host also takes a full URL" {
+  run "$ROOT/install.sh" --dry-run --yes --model-host https://qwen.example.workers.dev/v1 --model-id m
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runpod / m at https://qwen.example.workers.dev/v1"* ]]
+  run "$ROOT/install.sh" --dry-run --yes --model-host qwen.example.workers.dev/v1 --model-id m
+  [[ "$output" == *"at https://qwen.example.workers.dev/v1"* ]]
+}
