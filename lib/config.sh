@@ -304,6 +304,8 @@ pide_provider() {
       local problem
       problem="$(config_url_problem "$url")"
       [ -z "$problem" ] || { _pide_err "--url $url: $problem"; return 2; }
+      problem="$(config_name_problem "$name" "$url")"
+      [ -z "$problem" ] || { _pide_err "provider $name: $problem"; return 2; }
       case "$name" in
         anthropic | openai) ;;
         *)
@@ -396,7 +398,19 @@ pide_provider() {
 # file descriptor, never argv. On failure, prints why and what to check on
 # stderr, and returns 1 (no answer / HTTP error) or 3 (no models listed).
 config_fetch_models() { # <url> <api> <key>
-  local url="${1%/}" api="$2" key="$3" murl hdr out code body
+  local url="${1%/}" api="$2" key="$3" murl hdr out code body proto="=https,http"
+  if [ -n "$key" ]; then
+    # A key is sent only over https (PIDE_ALLOW_HTTP=1: tests, a trusted LAN proxy).
+    case "$url" in
+      https://*) proto="=https" ;;
+      *)
+        if [ "${PIDE_ALLOW_HTTP:-0}" != 1 ]; then
+          echo "  Not sending the API key over plain http ($url). Use an https URL." >&2
+          return 1
+        fi
+        ;;
+    esac
+  fi
   case "$api" in
     anthropic-messages)
       murl="$url/v1/models"
@@ -409,12 +423,13 @@ config_fetch_models() { # <url> <api> <key>
       [ -z "$key" ] || hdr="Authorization: Bearer $key"
       ;;
   esac
-  out="$(/usr/bin/curl -sS --max-time 20 -w '\n%{http_code}' -H @<(printf '%s\n' "$hdr") "$murl" 2>&1)" || true
+  out="$(/usr/bin/curl -sS --proto "$proto" --max-time 20 -w '\n%{http_code}' -H @<(printf '%s\n' "$hdr") "$murl" 2>&1)" || true
   code="${out##*$'\n'}"
   body="${out%$'\n'*}"
   case "$code" in
     200)
-      if ! jq -r '.data[]?.id // empty' <<< "$body" 2> /dev/null | sort -u | grep .; then
+      # Ids with control characters (terminal escapes) are dropped.
+      if ! jq -r '.data[]?.id | strings | select(test("[[:cntrl:]]") | not)' <<< "$body" 2> /dev/null | sort -u | grep .; then
         echo "  $murl answered, but listed no models." >&2
         return 3
       fi
@@ -429,12 +444,12 @@ config_fetch_models() { # <url> <api> <key>
       return 1
       ;;
     000 | "")
-      echo "  Could not reach $murl: $(printf '%s' "$body" | head -1 | sed 's/^curl: ([0-9]*) //')" >&2
+      echo "  Could not reach $murl: $(printf '%s' "$body" | head -1 | sed 's/^curl: ([0-9]*) //' | LC_ALL=C tr -cd '\40-\176')" >&2
       echo "  Is the server running, and is the URL right?" >&2
       return 1
       ;;
     *)
-      echo "  HTTP $code from $murl: $(printf '%s' "$body" | head -c 200)" >&2
+      echo "  HTTP $code from $murl: $(printf '%s' "$body" | head -c 200 | LC_ALL=C tr -cd '\40-\176')" >&2
       return 1
       ;;
   esac
@@ -456,11 +471,24 @@ config_store_key() { # <provider> <key>
     "$provider" "$provider" "$key" | security -i > /dev/null
 }
 
-# A provider name from a URL: the first label of the host, lower-case.
+# Why <name> cannot be used for <url>, or nothing: anthropic and openai are
+# Pi's built-in providers and stay bound to their official hosts.
+config_name_problem() { # <name> <url>
+  case "$1:${2%/}" in
+    anthropic:https://api.anthropic.com | openai:https://api.openai.com/v1) ;;
+    anthropic:* | openai:*) echo "$1 is reserved for the official $1 API; pick another name" ;;
+    *) printf '%s' "$1" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' \
+         || echo "use lower-case letters, digits and -, starting with a letter" ;;
+  esac
+}
+
+# A provider name from a URL: the first label of the host, lower-case; never
+# a reserved name (anthropic.example.com gives anthropic-custom).
 config_name_from_url() { # <url>
   local h
   h="$(printf '%s' "$1" | sed -E 's#^[a-zA-Z]+://##; s#[:/].*$##; s#\..*$##' | tr '[:upper:]_' '[:lower:]-')"
   h="$(printf '%s' "$h" | sed -E 's/[^a-z0-9-]//g; s/^[^a-z]+//; s/-+$//')"
+  case "$h" in anthropic | openai) h="$h-custom" ;; esac
   printf '%s' "${h:-custom}"
 }
 
@@ -474,8 +502,14 @@ config_normalize_url() { # <url>
 config_url_problem() { # <url>
   local url="$1" host
   case "$url" in
-    https://* | http://*) ;;
-    *) echo "it must start with https:// (or http://)"; return ;;
+    https://*) ;;
+    http://*)
+      if [ "${PIDE_ALLOW_HTTP:-0}" != 1 ]; then
+        echo "use https://: over http:// the API key and your code travel unencrypted (PIDE_ALLOW_HTTP=1 overrides)"
+        return
+      fi
+      ;;
+    *) echo "it must start with https://"; return ;;
   esac
   host="$(printf '%s' "$url" | sed -E 's#^[a-z]+://##; s#/.*$##')"
   case "${host%%:*}" in

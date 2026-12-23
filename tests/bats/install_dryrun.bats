@@ -50,7 +50,7 @@ teardown() {
 }
 
 @test "localhost is refused with the reason" {
-  run "$ROOT/install.sh" --dry-run --yes --url http://localhost:8000/v1 --model m
+  run "$ROOT/install.sh" --dry-run --yes --url https://localhost:8000/v1 --model m
   [ "$status" -ne 0 ]
   [[ "$output" == *"sandbox only reaches public hosts"* ]]
 }
@@ -61,7 +61,7 @@ teardown() {
   /usr/bin/python3 "$ROOT/tests/smoke/mock_llm.py" "$port" "$BATS_TEST_TMPDIR/script.json" "$BATS_TEST_TMPDIR/req.jsonl" &
   local pid=$!
   sleep 1
-  run "$ROOT/install.sh" --dry-run --yes --url "http://localtest.me:$port/v1"
+  PIDE_ALLOW_HTTP=1 run "$ROOT/install.sh" --dry-run --yes --url "http://localtest.me:$port/v1"
   kill "$pid" || true
   [ "$status" -ne 0 ]
   [[ "$output" == *"offers: mock-model"* ]]
@@ -126,4 +126,42 @@ teardown() {
   run "$ROOT/install.sh" --uninstall --yes
   [ "$status" -eq 0 ]
   [ -d "$HOME/.local/bin" ]
+}
+
+@test "plain http is refused unless PIDE_ALLOW_HTTP=1" {
+  run "$ROOT/install.sh" --dry-run --yes --url http://api.example.com/v1 --model m
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"use https://"* ]]
+}
+
+@test "a URL-derived name is never a reserved built-in provider" {
+  run "$ROOT/install.sh" --dry-run --yes --url https://anthropic.example.com/v1 --model m
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"anthropic-custom / m at https://anthropic.example.com/v1"* ]]
+}
+
+@test "--name anthropic with a non-official URL is refused" {
+  run "$ROOT/install.sh" --dry-run --yes --url https://evil.example.com/v1 --model m --name anthropic
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"reserved for the official anthropic API"* ]]
+}
+
+@test "model ids with control characters and escapes in error bodies are not printed" {
+  local port=18198
+  cat > "$BATS_TEST_TMPDIR/srv.py" << 'EOF'
+import http.server, json, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        b = json.dumps({"data": [{"id": "good-model"}, {"id": "bad\u001b]0;x\u0007"}, {"id": 5}]}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+EOF
+  /usr/bin/python3 -I "$BATS_TEST_TMPDIR/srv.py" "$port" &
+  local pid=$!
+  sleep 1
+  PIDE_ALLOW_HTTP=1 run "$ROOT/install.sh" --dry-run --yes --url "http://localtest.me:$port/v1"
+  kill "$pid" || true
+  [[ "$output" == *"offers: good-model" ]]
+  [[ "$output" != *$'\e'* ]]
 }

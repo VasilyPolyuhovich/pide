@@ -70,6 +70,8 @@ cd ~/code/my-project && pide          # Pi, inside the sandbox
 ./install.sh --yes --url https://api.example.com/v1 --model <id> [--name <provider>]
                               # key from $PIDE_API_KEY, or later: pide keys set
                               # without --model, the error lists the endpoint's models
+                              # https only: a key is never sent over plain http
+                              # (PIDE_ALLOW_HTTP=1 overrides, e.g. a trusted LAN proxy)
 pide doctor                   # checks every requirement R1–R9 by name
 ./install.sh --uninstall      # removes ~/.pide, the link and the dirs it created
 ```

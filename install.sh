@@ -268,8 +268,9 @@ TXT
     while :; do
       NEW_NAME="$(ask "Short name for this provider" "$(config_name_from_url "$MODEL_URL")" '.')"
       case "$NEW_NAME" in q | Q) die "cancelled; nothing was installed" ;; esac
-      printf '%s' "$NEW_NAME" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' && break
-      echo "  Use lower-case letters, digits and -, starting with a letter." >&2
+      problem="$(config_name_problem "$NEW_NAME" "$MODEL_URL")"
+      [ -z "$problem" ] && break
+      echo "  Not usable: $problem" >&2
     done
   fi
 }
@@ -299,6 +300,14 @@ if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
       die "the model is needed: --model <id>${models:+; $MODEL_URL offers: $(printf '%s' "$models" | tr '\n' ' ')}"
     fi
     [ -n "$NEW_NAME" ] || NEW_NAME="${NEW_NAME_FLAG:-$(config_name_from_url "$MODEL_URL")}"
+    problem="$(config_name_problem "$NEW_NAME" "$MODEL_URL")"
+    [ -z "$problem" ] || die "provider $NEW_NAME: $problem"
+    # Never bind a stored key to a different host without a new key.
+    old_url="$(jq -r --arg n "$NEW_NAME" '.providers[$n].url // empty' <<< "${CONFIG_JSON:-null}" 2> /dev/null || true)"
+    if [ -z "$NEW_KEY" ] && [ -n "$old_url" ] && [ "$old_url" != "$MODEL_URL" ] \
+      && security find-generic-password -s "pide.$NEW_NAME" > /dev/null 2>&1; then
+      die "provider $NEW_NAME pointed at $old_url and has a stored key; for $MODEL_URL give its key (PIDE_API_KEY) or another --name"
+    fi
   fi
   CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --arg n "$NEW_NAME" --arg url "$MODEL_URL" \
     --arg api "$NEW_API" --arg m "$MODEL_ID" '
