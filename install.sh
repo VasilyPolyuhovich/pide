@@ -284,9 +284,35 @@ if [ -f "$CONFIG_FILE" ]; then
 else
   CONFIG_JSON="$(config_from_legacy "$AGENT")"
 fi
+# An existing configuration that does not pass the checks is not a dead end:
+# say what is wrong, keep a copy, and set the endpoint up again.
+CONFIG_BAD=0
+CONFIG_SEED='{}'
+if [ -n "$CONFIG_JSON" ] && ! problem="$(config_check "$CONFIG_JSON" 2>&1)"; then
+  if [ -z "$MODEL_HOST$MODEL_URL$MODEL_ID" ] && ! interactive; then
+    die "the existing configuration ${CONFIG_FILE} has a problem: $problem. Fix it (pide config edit), remove it, or give --url and --model"
+  fi
+  warn "the existing configuration has a problem: $problem"
+  warn "it is replaced; the old file is kept as $CONFIG_FILE.invalid"
+  # Security settings survive the replacement: the sandbox profile and key
+  # masking are kept when they are valid; otherwise the safe defaults apply.
+  CONFIG_SEED="$(jq -c 'if type == "object" then
+      (if (.profile | type) == "string" and (.profile | test("^[a-z0-9-]+$")) then {profile} else {} end)
+      + (if (.maskKeys | type) == "boolean" then {maskKeys} else {} end)
+    else {} end' <<< "$CONFIG_JSON" 2> /dev/null)" || CONFIG_SEED='{}'
+  [ -n "$CONFIG_SEED" ] || CONFIG_SEED='{}'
+  warn "kept from it: $(jq -r 'if . == {} then "nothing (profile default, key masking on)" else to_entries | map("\(.key)=\(.value)") | join(", ") end' <<< "$CONFIG_SEED")"
+  CONFIG_BAD=1
+  CONFIG_JSON=""
+fi
 if [ -n "$MODEL_HOST" ]; then
   # --model-host is the older form: a vLLM host, as the "runpod" provider.
-  MODEL_URL="https://$MODEL_HOST/v1"
+  # A full URL given there is used as it is (as with --url).
+  case "$MODEL_HOST" in
+    *://*) MODEL_URL="$MODEL_HOST" ;;
+    */*) MODEL_URL="https://$MODEL_HOST" ;;
+    *) MODEL_URL="https://$MODEL_HOST/v1" ;;
+  esac
   NEW_NAME="${NEW_NAME_FLAG:-runpod}"
 fi
 if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
@@ -296,7 +322,7 @@ if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
     MODEL_URL="$(config_normalize_url "$MODEL_URL")"
     [ -n "$MODEL_URL" ] || die "the model endpoint is needed: --url https://.../v1 --model <id> (or run ./install.sh in a terminal to be asked)"
     problem="$(config_url_problem "$MODEL_URL")"
-    [ -z "$problem" ] || die "--url $MODEL_URL: $problem"
+    [ -z "$problem" ] || die "--url: $problem"
     NEW_KEY="${PIDE_API_KEY:-}"
     if [ -z "$MODEL_ID" ]; then
       models="$(config_fetch_models "$MODEL_URL" "$NEW_API" "$NEW_KEY" || true)"
@@ -312,9 +338,9 @@ if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
   if [ -n "$problem" ] && [ -z "$NEW_KEY" ] && [ "${SETUP_ASKED_KEY:-0}" != 1 ]; then
     die "$problem; give the key for $MODEL_URL (PIDE_API_KEY), another --name, or remove the old key (security delete-generic-password -s pide.$NEW_NAME)"
   fi
-  CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --arg n "$NEW_NAME" --arg url "$MODEL_URL" \
+  CONFIG_JSON="$(jq -n --argjson c "${CONFIG_JSON:-null}" --argjson seed "$CONFIG_SEED" --arg n "$NEW_NAME" --arg url "$MODEL_URL" \
     --arg api "$NEW_API" --arg m "$MODEL_ID" '
-    {version: 1, profile: "default", maskKeys: true} + ($c // {})
+    {version: 1, profile: "default", maskKeys: true} + $seed + ($c // {})
     | .providers[$n] = ({url: $url, api: $api}
         + (if ($n | IN("anthropic", "openai")) then {} else {models: [$m]} end))
     | .provider = $n | .model = $m')"
@@ -426,6 +452,9 @@ packages_json="$({
   for p in $NPM_PACKAGES; do printf '%s\n' "$TOOLCHAIN/node_modules/$p"; done
   printf '%s\n' "$SHARE/extensions"
 } | jq -R . | jq -s .)"
+if [ "$CONFIG_BAD" = 1 ] && [ -f "$CONFIG_FILE" ]; then
+  run cp -p "$CONFIG_FILE" "$CONFIG_FILE.invalid"
+fi
 if [ "$NEW_KEY_DONE" = 1 ] && [ "$DRY" -eq 0 ]; then
   config_store_key "$ACTIVE" "$NEW_KEY" || die "could not store the key in the Keychain; $CONFIG_FILE was not changed"
   NEW_KEY=""

@@ -189,3 +189,36 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Would store the qwen API key"* ]]
 }
+
+@test "an invalid existing pide.json names the bad URL and is replaced by the flags" {
+  mkdir -p "$HOME/.pide"
+  echo '{"version":1,"profile":"strict","maskKeys":false,"provider":"runpod","model":"m","providers":{"runpod":{"url":"https://user:secret@localhost:8000/v1?token=t0k","api":"openai-completions","models":["m"]}}}' > "$HOME/.pide/pide.json"
+  run "$ROOT/install.sh" --dry-run --yes
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"(a URL with credentials, not shown)"* ]]
+  [[ "$output" != *secret* && "$output" != *t0k* ]]
+  [[ "$output" == *"--url and --model"* ]]
+  run "$ROOT/install.sh" --dry-run --yes --url https://api.example.com/v1 --model m
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pide.json.invalid"* ]]
+  [[ "$output" == *"kept from it: profile=strict, maskKeys=false"* ]]
+  [[ "$output" == *"api / m at https://api.example.com/v1"* ]]
+}
+
+@test "--model-host also takes a full URL" {
+  run "$ROOT/install.sh" --dry-run --yes --model-host https://qwen.example.workers.dev/v1 --model-id m
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"runpod / m at https://qwen.example.workers.dev/v1"* ]]
+  run "$ROOT/install.sh" --dry-run --yes --model-host qwen.example.workers.dev/v1 --model-id m
+  [[ "$output" == *"at https://qwen.example.workers.dev/v1"* ]]
+}
+
+@test "credentials in a URL are refused and never printed, whatever they contain" {
+  local u
+  for u in 'https://user:se/cr?et@api.example.com/v1' 'https://u:p#w@api.example.com/v1' 'https://user:secret@api.example.com/v1'; do
+    run "$ROOT/install.sh" --dry-run --yes --url "$u" --model m
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"must not contain user:password@"* ]]
+    [[ "$output" != *se/cr* && "$output" != *p#w* && "$output" != *secret* ]]
+  done
+}
