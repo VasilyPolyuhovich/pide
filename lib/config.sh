@@ -31,9 +31,10 @@ PIDE_CONFIG="${PIDE_CONFIG:-$HOME/.pide/pide.json}"
 _CONFIG_JQ_DEFS='
   def name_re: "^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
   def host_re: "^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$";
-  def url_host: capture("^https?://(?<h>[^/?#]+)").h | sub("^[^@]*@"; "");
-  # For messages: no user:password@, no ?query or #fragment (they may hold secrets).
-  def safe_url: tostring | sub("://[^/?#]*@"; "://***@") | sub("[?#].*$"; "");
+  def url_host: capture("^https?://(?<h>[^/?#]+)").h;
+  # For messages: a URL with any "@" is not shown at all (it may carry
+  # user:password, in any form); others lose ?query and #fragment.
+  def safe_url: tostring | if test("@") then "(a URL with credentials, not shown)" else sub("[?#].*$"; ""; "s") end;
   def key_var($n): "PIDE_" + ($n | ascii_upcase | gsub("-"; "_")) + "_API_KEY";
 '
 
@@ -60,6 +61,8 @@ config_check() {
       | if ($pk | length) > 0 then fail("provider \($n): unknown key(s): \($pk | join(", "))") else . end
       | if (($p.url // "") | test("^https?://[^/?#]+(/[^?#[:space:]]*)?$") | not) then
           fail("provider \($n): url \($p.url // "" | safe_url) must look like https://host[:port][/path], e.g. https://api.example.com/v1") else . end
+      | if ($p.url | test("@")) then
+          fail("provider \($n): the url must not contain user:password@ (store the key with: pide keys set \($n))") else . end
       | if ($p.url | url_host | test(host_re) | not) then
           fail("provider \($n): url \($p.url | safe_url): host \($p.url | url_host) is not allowed. Use a public host name with a dot, like api.example.com (localhost, single names and wildcards cannot be reached from the sandbox)") else . end
       | if ($p.api != null) and (($p.api | type) != "string" or ($p.api | test("^[a-z0-9-]+$") | not)) then
@@ -310,7 +313,7 @@ pide_provider() {
       url="$(config_normalize_url "$url")"
       local problem
       problem="$(config_url_problem "$url")"
-      [ -z "$problem" ] || { _pide_err "--url $url: $problem"; return 2; }
+      [ -z "$problem" ] || { _pide_err "--url: $problem"; return 2; }
       problem="$(config_name_problem "$name" "$url")"
       [ -z "$problem" ] || { _pide_err "provider $name: $problem"; return 2; }
       case "$name" in
@@ -558,6 +561,12 @@ config_normalize_url() { # <url>
 # Why a URL cannot be used, or nothing when it can.
 config_url_problem() { # <url>
   local url="$1" host
+  case "$url" in
+    *@*)
+      echo "the URL must not contain user:password@; the installer asks for the key separately"
+      return
+      ;;
+  esac
   case "$url" in
     https://*) ;;
     http://*)

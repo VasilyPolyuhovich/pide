@@ -322,7 +322,7 @@ if [ -n "$MODEL_URL$MODEL_ID" ] || [ -z "$CONFIG_JSON" ]; then
     MODEL_URL="$(config_normalize_url "$MODEL_URL")"
     [ -n "$MODEL_URL" ] || die "the model endpoint is needed: --url https://.../v1 --model <id> (or run ./install.sh in a terminal to be asked)"
     problem="$(config_url_problem "$MODEL_URL")"
-    [ -z "$problem" ] || die "--url $MODEL_URL: $problem"
+    [ -z "$problem" ] || die "--url: $problem"
     NEW_KEY="${PIDE_API_KEY:-}"
     if [ -z "$MODEL_ID" ]; then
       models="$(config_fetch_models "$MODEL_URL" "$NEW_API" "$NEW_KEY" || true)"

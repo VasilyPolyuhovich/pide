@@ -595,3 +595,12 @@ FAKE
   [ "$status" -ne 0 ]
   [[ "$output" == *"cannot check the Keychain for pide.qwen"* ]]
 }
+
+@test "a pide.json url with user:password@ is rejected without printing it" {
+  write_config runpod
+  jq '.providers.runpod.url = "https://user:s3cr/et@llm.example.com/v1"' "$HOME/.pide/pide.json" > "$TMP/c" && mv "$TMP/c" "$HOME/.pide/pide.json"
+  run "$ROOT/bin/pide" config show
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"must not contain user:password@"* ]]
+  [[ "$output" != *s3cr* ]]
+}
