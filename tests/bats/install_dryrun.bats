@@ -192,14 +192,16 @@ EOF
 
 @test "an invalid existing pide.json names the bad URL and is replaced by the flags" {
   mkdir -p "$HOME/.pide"
-  echo '{"version":1,"provider":"runpod","model":"m","providers":{"runpod":{"url":"https://localhost:8000/v1","api":"openai-completions","models":["m"]}}}' > "$HOME/.pide/pide.json"
+  echo '{"version":1,"profile":"strict","maskKeys":false,"provider":"runpod","model":"m","providers":{"runpod":{"url":"https://user:secret@localhost:8000/v1?token=t0k","api":"openai-completions","models":["m"]}}}' > "$HOME/.pide/pide.json"
   run "$ROOT/install.sh" --dry-run --yes
   [ "$status" -ne 0 ]
-  [[ "$output" == *"https://localhost:8000/v1"* ]]
+  [[ "$output" == *"https://***@localhost:8000/v1"* ]]
+  [[ "$output" != *secret* && "$output" != *t0k* ]]
   [[ "$output" == *"--url and --model"* ]]
   run "$ROOT/install.sh" --dry-run --yes --url https://api.example.com/v1 --model m
   [ "$status" -eq 0 ]
   [[ "$output" == *"pide.json.invalid"* ]]
+  [[ "$output" == *"kept from it: profile=strict, maskKeys=false"* ]]
   [[ "$output" == *"api / m at https://api.example.com/v1"* ]]
 }
 

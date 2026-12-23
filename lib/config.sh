@@ -31,7 +31,9 @@ PIDE_CONFIG="${PIDE_CONFIG:-$HOME/.pide/pide.json}"
 _CONFIG_JQ_DEFS='
   def name_re: "^[a-z][a-z0-9]*(-[a-z0-9]+)*$";
   def host_re: "^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$";
-  def url_host: capture("^https?://(?<h>[^/?#]+)").h;
+  def url_host: capture("^https?://(?<h>[^/?#]+)").h | sub("^[^@]*@"; "");
+  # For messages: no user:password@, no ?query or #fragment (they may hold secrets).
+  def safe_url: tostring | sub("://[^/?#]*@"; "://***@") | sub("[?#].*$"; "");
   def key_var($n): "PIDE_" + ($n | ascii_upcase | gsub("-"; "_")) + "_API_KEY";
 '
 
@@ -57,9 +59,9 @@ config_check() {
       | ($p | keys - ["url", "api", "models"]) as $pk
       | if ($pk | length) > 0 then fail("provider \($n): unknown key(s): \($pk | join(", "))") else . end
       | if (($p.url // "") | test("^https?://[^/?#]+(/[^?#[:space:]]*)?$") | not) then
-          fail("provider \($n): url \($p.url // "" | tostring) must look like https://host[:port][/path], e.g. https://api.example.com/v1") else . end
+          fail("provider \($n): url \($p.url // "" | safe_url) must look like https://host[:port][/path], e.g. https://api.example.com/v1") else . end
       | if ($p.url | url_host | test(host_re) | not) then
-          fail("provider \($n): url \($p.url): host \($p.url | url_host) is not allowed. Use a public host name with a dot, like api.example.com (localhost, single names and wildcards cannot be reached from the sandbox)") else . end
+          fail("provider \($n): url \($p.url | safe_url): host \($p.url | url_host) is not allowed. Use a public host name with a dot, like api.example.com (localhost, single names and wildcards cannot be reached from the sandbox)") else . end
       | if ($p.api != null) and (($p.api | type) != "string" or ($p.api | test("^[a-z0-9-]+$") | not)) then
           fail("provider \($n): api must be a Pi API name such as openai-completions") else . end
       | if ($p.models != null) and (($p.models | type) != "array" or ($p.models | all(type == "string" and test("^[^[:space:]]+$")) | not)) then
