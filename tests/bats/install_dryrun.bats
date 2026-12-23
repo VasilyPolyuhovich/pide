@@ -18,6 +18,17 @@ teardown() {
   rm -rf "$TMP"
 }
 
+# wait_port <port>: until a local server answers (a fresh CI runner starts
+# python slowly; a fixed sleep is flaky).
+wait_port() {
+  local i
+  for i in $(seq 1 50); do
+    /usr/bin/curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$1/" && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
 @test "dry run changes nothing and lists the planned steps" {
   run "$ROOT/install.sh" --dry-run --yes --model-host llm.example.com --model-id qwen-test
   echo "$output"
@@ -60,10 +71,11 @@ teardown() {
   echo "[]" > "$BATS_TEST_TMPDIR/script.json"
   /usr/bin/python3 "$ROOT/tests/smoke/mock_llm.py" "$port" "$BATS_TEST_TMPDIR/script.json" "$BATS_TEST_TMPDIR/req.jsonl" &
   local pid=$!
-  sleep 1
+  wait_port "$port"
   PIDE_ALLOW_HTTP=1 run "$ROOT/install.sh" --dry-run --yes --url "http://localtest.me:$port/v1"
   kill "$pid" || true
   [ "$status" -ne 0 ]
+  echo "$output" # shown when the test fails
   [[ "$output" == *"offers: mock-model"* ]]
 }
 
@@ -159,7 +171,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 EOF
   /usr/bin/python3 -I "$BATS_TEST_TMPDIR/srv.py" "$port" &
   local pid=$!
-  sleep 1
+  wait_port "$port"
   PIDE_ALLOW_HTTP=1 run "$ROOT/install.sh" --dry-run --yes --url "http://localtest.me:$port/v1"
   kill "$pid" || true
   [[ "$output" == *"offers: good-model" ]]
