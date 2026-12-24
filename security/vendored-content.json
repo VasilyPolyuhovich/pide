@@ -1,0 +1,275 @@
+{
+  "source": "github.com/wshobson/agents",
+  "commit": "a9ef5575c0232ded3cc5fcdce09bc4cef249d1b5",
+  "license": "MIT",
+  "reviewed": "2026-12-24",
+  "reviewerNote": "Automated review of all vendored files: no hidden or control characters, no HTML comments, no instructions aimed at the agent (prompt injection), no download-and-run. Shell commands are domain examples for the analyst (memory acquisition with sudo, curl timing, runbook queries); in pide they run inside the sandbox. Agents: frontmatter adapted for pi-subagents, model dropped, tools limited to read, grep, find, ls, bash. Claude Code commands not vendored (they need its Task tool).",
+  "files": [
+    {
+      "path": "agents/security/LICENSE-wshobson-agents",
+      "source": "LICENSE",
+      "sourceSha256": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+      "sha256": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+      "transform": "verbatim"
+    },
+    {
+      "path": "agents/security/firmware-analyst.md",
+      "source": "plugins/reverse-engineering/agents/firmware-analyst.md",
+      "sourceSha256": "c6f29b5396a5fe24896bf7046e6044a1888ce9028f24eba3d8011bd3b3382ede",
+      "sha256": "6681740aa56a940e4136c40cdd88ada149cd3bc883b87ea29bb989c8e594ca7d",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "agents/security/incident-responder.md",
+      "source": "plugins/incident-response/agents/incident-responder.md",
+      "sourceSha256": "756a20cea3657dc119c1616073d223a8aa102f591479151419228f6d54f101cc",
+      "sha256": "3185193e4685b36cc6a6706d55e8f8ab73ba0b12f2aed4d8be8b0a89ca036eb4",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "agents/security/malware-analyst.md",
+      "source": "plugins/reverse-engineering/agents/malware-analyst.md",
+      "sourceSha256": "dcbec7dcd3ae7a82f349805e5854e4bee5294c6cf46d143c8799978ec60bf9e8",
+      "sha256": "5237ed9409298d73570f0d4a02efb1d4da0babaf981931ede373aa0a7027093d",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "agents/security/network-engineer.md",
+      "source": "plugins/cloud-infrastructure/agents/network-engineer.md",
+      "sourceSha256": "abbf4e75fb618993115c1ec5a4d40df9bdd0a5bc2ca485691a4f813ad554df2d",
+      "sha256": "e2a1bb1c6878b432cbaac2817abbe3954045134057728afca23f266e3615a31c",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "agents/security/reverse-engineer.md",
+      "source": "plugins/reverse-engineering/agents/reverse-engineer.md",
+      "sourceSha256": "67e8ab7855d7b845405b2f26d09af3da296db968aec127494b1cc5ec1127f709",
+      "sha256": "b430e31ae180234d2de4112debe3d7eb42252e62338eb7c3fcb94ca4295f6fa5",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "agents/security/security-auditor.md",
+      "source": "plugins/security-scanning/agents/security-auditor.md",
+      "sourceSha256": "8c01b76d526c83a5646b77ee70a4cf33aaf0a5eee826ab949ea6ed97f1319cfa",
+      "sha256": "1a9bdc961c13e532a224e50b43bd45f2affa322a99225860ffdbd15e9c6c05a0",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "agents/security/threat-modeling-expert.md",
+      "source": "plugins/security-scanning/agents/threat-modeling-expert.md",
+      "sourceSha256": "43996cc279e63aeae24a036f8670d7d7c589d80176ee133adc9dc5d9a8561386",
+      "sha256": "d96b521b715a7144c0923b460cd70340db2a800e238d0fc19f76a1a4f0dc569c",
+      "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"
+    },
+    {
+      "path": "skills/security/LICENSE-wshobson-agents",
+      "source": "LICENSE",
+      "sourceSha256": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+      "sha256": "f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/anti-reversing-techniques/SKILL.md",
+      "source": "plugins/reverse-engineering/skills/anti-reversing-techniques/SKILL.md",
+      "sourceSha256": "fd203065f4eec2c2021e9a019e02129fa780a0d668a8ac9e4724e18cb8fd996d",
+      "sha256": "fd203065f4eec2c2021e9a019e02129fa780a0d668a8ac9e4724e18cb8fd996d",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/anti-reversing-techniques/references/advanced-techniques.md",
+      "source": "plugins/reverse-engineering/skills/anti-reversing-techniques/references/advanced-techniques.md",
+      "sourceSha256": "26c83acb0e254368cdc0a0396e4c138906cc3758f401440b95241cb0185c9192",
+      "sha256": "26c83acb0e254368cdc0a0396e4c138906cc3758f401440b95241cb0185c9192",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/anti-reversing-techniques/references/details.md",
+      "source": "plugins/reverse-engineering/skills/anti-reversing-techniques/references/details.md",
+      "sourceSha256": "84195ac22703c85236e2d099115844bf1113ab318293f3bea9d93ac9ae658bcb",
+      "sha256": "84195ac22703c85236e2d099115844bf1113ab318293f3bea9d93ac9ae658bcb",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/attack-tree-construction/SKILL.md",
+      "source": "plugins/security-scanning/skills/attack-tree-construction/SKILL.md",
+      "sourceSha256": "69021049bd4c57a1b65ea29b79f4770e2b546ba1d9797fcd5e61909a47375d91",
+      "sha256": "69021049bd4c57a1b65ea29b79f4770e2b546ba1d9797fcd5e61909a47375d91",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/attack-tree-construction/references/details.md",
+      "source": "plugins/security-scanning/skills/attack-tree-construction/references/details.md",
+      "sourceSha256": "0d9f9efa4402a9e1846d2f922e44f9027e2d8c1ebc282f4326a9eb082cc9f5b3",
+      "sha256": "0d9f9efa4402a9e1846d2f922e44f9027e2d8c1ebc282f4326a9eb082cc9f5b3",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/binary-analysis-patterns/SKILL.md",
+      "source": "plugins/reverse-engineering/skills/binary-analysis-patterns/SKILL.md",
+      "sourceSha256": "895c49228f3ed1213f4d72c906fef793cba7c0eb81c704b833df3c8c8438b4e7",
+      "sha256": "895c49228f3ed1213f4d72c906fef793cba7c0eb81c704b833df3c8c8438b4e7",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/binary-analysis-patterns/references/details.md",
+      "source": "plugins/reverse-engineering/skills/binary-analysis-patterns/references/details.md",
+      "sourceSha256": "79eb966f07cdb971e86263f4d25b4c455c02e1c3c961e0fabc9130445ce5612f",
+      "sha256": "79eb966f07cdb971e86263f4d25b4c455c02e1c3c961e0fabc9130445ce5612f",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/connectivity-triage/SKILL.md",
+      "source": "plugins/incident-response/skills/connectivity-triage/SKILL.md",
+      "sourceSha256": "08cd3ebe37f8ea4d623e23f61f78f06ab897e69b19865ddf370e6d4f89df2c2b",
+      "sha256": "08cd3ebe37f8ea4d623e23f61f78f06ab897e69b19865ddf370e6d4f89df2c2b",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/connectivity-triage/references/details.md",
+      "source": "plugins/incident-response/skills/connectivity-triage/references/details.md",
+      "sourceSha256": "38244fb0faf77e0a213a490c7e87208f4da477500542d6a92360c92a2f3cfd4f",
+      "sha256": "38244fb0faf77e0a213a490c7e87208f4da477500542d6a92360c92a2f3cfd4f",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/incident-runbook-templates/SKILL.md",
+      "source": "plugins/incident-response/skills/incident-runbook-templates/SKILL.md",
+      "sourceSha256": "76affe6f68ed3eb4d1a8814865a907a20e7d595c52e1b011cea77fd1dbd94f29",
+      "sha256": "76affe6f68ed3eb4d1a8814865a907a20e7d595c52e1b011cea77fd1dbd94f29",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/incident-runbook-templates/references/acceptance-examples.md",
+      "source": "plugins/incident-response/skills/incident-runbook-templates/references/acceptance-examples.md",
+      "sourceSha256": "17cfe7ace7c2ca0864d37aedd044f73d4dfa6d1d335061a679c8a531da2c4b6a",
+      "sha256": "17cfe7ace7c2ca0864d37aedd044f73d4dfa6d1d335061a679c8a531da2c4b6a",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/incident-runbook-templates/references/details.md",
+      "source": "plugins/incident-response/skills/incident-runbook-templates/references/details.md",
+      "sourceSha256": "2178864d931f29d88bc938792ad4215217bca3f6b358d84842eed254e5ab8498",
+      "sha256": "2178864d931f29d88bc938792ad4215217bca3f6b358d84842eed254e5ab8498",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/memory-forensics/SKILL.md",
+      "source": "plugins/reverse-engineering/skills/memory-forensics/SKILL.md",
+      "sourceSha256": "051546e6887f9143c2ee794b57aa55c28909e985b3d6d02647afea0b58419641",
+      "sha256": "051546e6887f9143c2ee794b57aa55c28909e985b3d6d02647afea0b58419641",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/memory-forensics/references/details.md",
+      "source": "plugins/reverse-engineering/skills/memory-forensics/references/details.md",
+      "sourceSha256": "8514082b51b5a2512f7136c194712669a6a4d92058ecde11e2b5118ce0b23933",
+      "sha256": "8514082b51b5a2512f7136c194712669a6a4d92058ecde11e2b5118ce0b23933",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/mtls-configuration/SKILL.md",
+      "source": "plugins/cloud-infrastructure/skills/mtls-configuration/SKILL.md",
+      "sourceSha256": "1527e7f31e5e160dd7ff5c194fe0ce0705fbbf6b7912307666b8508ffd3ac04d",
+      "sha256": "1527e7f31e5e160dd7ff5c194fe0ce0705fbbf6b7912307666b8508ffd3ac04d",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/mtls-configuration/references/details.md",
+      "source": "plugins/cloud-infrastructure/skills/mtls-configuration/references/details.md",
+      "sourceSha256": "f5c1f3d385dafcf02a1c4a55c7ec66758eac7e773f996073bcd6d62fce56a942",
+      "sha256": "f5c1f3d385dafcf02a1c4a55c7ec66758eac7e773f996073bcd6d62fce56a942",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/postmortem-writing/SKILL.md",
+      "source": "plugins/incident-response/skills/postmortem-writing/SKILL.md",
+      "sourceSha256": "3f5039af7b7f1c24a004664744518ef803e657f2123ceb86857ff61e0fcf059f",
+      "sha256": "3f5039af7b7f1c24a004664744518ef803e657f2123ceb86857ff61e0fcf059f",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/postmortem-writing/references/acceptance-examples.md",
+      "source": "plugins/incident-response/skills/postmortem-writing/references/acceptance-examples.md",
+      "sourceSha256": "3bcc363b4c70022ca54e07f31ab8c3c1ca87a767f51c0e8165c0641a0a2de816",
+      "sha256": "3bcc363b4c70022ca54e07f31ab8c3c1ca87a767f51c0e8165c0641a0a2de816",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/postmortem-writing/references/details.md",
+      "source": "plugins/incident-response/skills/postmortem-writing/references/details.md",
+      "sourceSha256": "2260a933b3ee81e0f663dc563c8a1ae5b19101acc03b85c36ffa7822b6d213d4",
+      "sha256": "2260a933b3ee81e0f663dc563c8a1ae5b19101acc03b85c36ffa7822b6d213d4",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/protocol-reverse-engineering/SKILL.md",
+      "source": "plugins/reverse-engineering/skills/protocol-reverse-engineering/SKILL.md",
+      "sourceSha256": "89e4f51f398554ce74dbe72a0f2090c3252ea99cc25b3c227a7a4f11bbd43384",
+      "sha256": "89e4f51f398554ce74dbe72a0f2090c3252ea99cc25b3c227a7a4f11bbd43384",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/protocol-reverse-engineering/references/binary-encryption-analysis.md",
+      "source": "plugins/reverse-engineering/skills/protocol-reverse-engineering/references/binary-encryption-analysis.md",
+      "sourceSha256": "621f8502cca0214b8d4ef23e249604e6d154d7c404d0c45f8587eb27670280ad",
+      "sha256": "621f8502cca0214b8d4ef23e249604e6d154d7c404d0c45f8587eb27670280ad",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/protocol-reverse-engineering/references/protocol-documentation.md",
+      "source": "plugins/reverse-engineering/skills/protocol-reverse-engineering/references/protocol-documentation.md",
+      "sourceSha256": "af898a09814143b78359cdb22bbe87bf017ce1335883ce60746a8138acd35f4e",
+      "sha256": "af898a09814143b78359cdb22bbe87bf017ce1335883ce60746a8138acd35f4e",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/sast-configuration/SKILL.md",
+      "source": "plugins/security-scanning/skills/sast-configuration/SKILL.md",
+      "sourceSha256": "9fdd58afb507f1256c7fde3b385e214deabad39874bb9511121915dbda935965",
+      "sha256": "9fdd58afb507f1256c7fde3b385e214deabad39874bb9511121915dbda935965",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/security-requirement-extraction/SKILL.md",
+      "source": "plugins/security-scanning/skills/security-requirement-extraction/SKILL.md",
+      "sourceSha256": "bf391927dc404280e0f4d8c0ec20513c579fc6c277dfd04ad5a8e0a730ce8dde",
+      "sha256": "bf391927dc404280e0f4d8c0ec20513c579fc6c277dfd04ad5a8e0a730ce8dde",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/security-requirement-extraction/references/details.md",
+      "source": "plugins/security-scanning/skills/security-requirement-extraction/references/details.md",
+      "sourceSha256": "e304b0e15e876dfc99e09302491fa1c635e0a509e5a04b91ed1047b6400f12da",
+      "sha256": "e304b0e15e876dfc99e09302491fa1c635e0a509e5a04b91ed1047b6400f12da",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/stride-analysis-patterns/SKILL.md",
+      "source": "plugins/security-scanning/skills/stride-analysis-patterns/SKILL.md",
+      "sourceSha256": "b7cfab85be4d04a81d22f79cc3b0e95aab8aa3ae4dfacbcf44de076dbeb16f1e",
+      "sha256": "b7cfab85be4d04a81d22f79cc3b0e95aab8aa3ae4dfacbcf44de076dbeb16f1e",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/stride-analysis-patterns/references/details.md",
+      "source": "plugins/security-scanning/skills/stride-analysis-patterns/references/details.md",
+      "sourceSha256": "8e85ca75cd7163be4834269849657dc594b72cafe5902b9edcabb2fa543f162c",
+      "sha256": "8e85ca75cd7163be4834269849657dc594b72cafe5902b9edcabb2fa543f162c",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/threat-mitigation-mapping/SKILL.md",
+      "source": "plugins/security-scanning/skills/threat-mitigation-mapping/SKILL.md",
+      "sourceSha256": "40cf933689b7783480fbf567c9b7573a9626977912acf7fcb808287934c7dfa8",
+      "sha256": "40cf933689b7783480fbf567c9b7573a9626977912acf7fcb808287934c7dfa8",
+      "transform": "verbatim"
+    },
+    {
+      "path": "skills/security/threat-mitigation-mapping/references/details.md",
+      "source": "plugins/security-scanning/skills/threat-mitigation-mapping/references/details.md",
+      "sourceSha256": "767e373e9a7b321095352f856499965a4abe999f247cde2415edcf2e038a045b",
+      "sha256": "767e373e9a7b321095352f856499965a4abe999f247cde2415edcf2e038a045b",
+      "transform": "verbatim"
+    }
+  ]
+}

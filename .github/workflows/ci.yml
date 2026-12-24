@@ -20,7 +20,7 @@ jobs:
       - name: markdownlint (version and integrity from toolchain/package-lock.json)
         run: |
           cd toolchain && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
-          cd .. && toolchain/node_modules/.bin/markdownlint-cli2 "**/*.md" "#toolchain/node_modules"
+          cd .. && toolchain/node_modules/.bin/markdownlint-cli2 "**/*.md" "#toolchain/node_modules" "#skills/security" "#agents/security"
 
   harness:
     strategy:
@@ -46,7 +46,7 @@ jobs:
         run: '"$RUNNER_TEMP/bats/bin/bats" tests/ci/harness.bats tests/bats'
 
       - name: Supply chain - exact pins and a review per locked package
-        run: scripts/check-pins.sh && scripts/check-reviews.sh
+        run: scripts/check-pins.sh && scripts/check-reviews.sh && scripts/check-vendored.sh
 
       - name: Clean environment smoke
         run: |
@@ -94,7 +94,7 @@ jobs:
         run: tests/ci/run.sh "$RUNNER_TEMP/bats/bin/bats" tests/sandbox/runtime.bats
 
       - name: Feature run with a mock LLM, zero sandbox violations (Task 4.0)
-        run: tests/ci/run.sh tests/smoke/run.sh tools aft audit plan agents mask
+        run: tests/ci/run.sh tests/smoke/run.sh tools aft audit plan agents mask security
 
       - name: Uninstall leaves nothing behind
         run: |

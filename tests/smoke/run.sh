@@ -150,7 +150,7 @@ run_scenario() {
   # The curated skills are listed to the model (names in the system prompt).
   local prompt sk
   prompt="$(head -1 "$dir/requests.jsonl" 2> /dev/null | jq -r '.request.messages[0].content | if type == "string" then . else tostring end')"
-  for sk in python-dev typescript-dev markdown-docs code-review safe-fs planning; do
+  for sk in python-dev typescript-dev markdown-docs code-review safe-fs planning memory-forensics; do
     [[ "$prompt" == *"$sk"* ]] || { echo "FAIL [$name]: skill $sk not listed to the model"; fail=1; }
   done
   if grep -q SMOKE-DONE "$SMOKE/$name.json"; then

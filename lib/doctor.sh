@@ -87,7 +87,7 @@ pide_doctor() {
   # R7: curated skills, each a SKILL.md, on Pi's skills path
   local skills_dir n_skills
   skills_dir="$(jq -r '.skills[0]? // empty' "$agent/settings.json" 2> /dev/null)"
-  n_skills="$(find "${skills_dir:-/nonexistent}" -mindepth 2 -maxdepth 2 -name SKILL.md 2> /dev/null | wc -l | tr -d ' ')"
+  n_skills="$(find "${skills_dir:-/nonexistent}" -mindepth 2 -name SKILL.md 2> /dev/null | wc -l | tr -d ' ')"
   if [ -n "$skills_dir" ] && [ "$n_skills" -gt 0 ]; then
     _ok R7 "$n_skills skills in $skills_dir"
   else

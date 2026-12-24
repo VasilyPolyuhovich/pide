@@ -1,0 +1,9 @@
+{"sequences": [
+  {"match": "SECURITY-CHILD", "steps": [
+    {"text": "SECURITY-CHILD-DONE"}
+  ]},
+  {"match": "", "steps": [
+    {"tool": "subagent", "args": {"agent": "malware-analyst", "task": "SECURITY-CHILD: triage the sample", "async": false}},
+    {"text": "SMOKE-DONE"}
+  ]}
+]}

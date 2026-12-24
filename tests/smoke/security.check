@@ -1,0 +1,18 @@
+#!/bin/bash
+# The security pack loaded: its skills are listed to the model, and the
+# malware-analyst subagent ran with its vendored system prompt and its tool
+# allowlist (read, grep, find, ls, bash; no edit or write).
+set -euo pipefail
+dir="$1"
+first="$(jq -rn 'first(inputs)' "$dir/requests.jsonl" | jq -r '.request.messages[0].content | if type == "string" then . else tostring end')"
+for sk in memory-forensics binary-analysis-patterns stride-analysis-patterns threat-mitigation-mapping connectivity-triage; do
+  [[ "$first" == *"$sk"* ]] || { echo "FAIL: security skill $sk not listed"; exit 1; }
+done
+child="$(jq -cn 'first(inputs | select([.request.messages[]? | .content | tostring | test("SECURITY-CHILD")] | any))' "$dir/requests.jsonl")"
+[ -n "$child" ] || { echo "FAIL: no request from the malware-analyst child"; exit 1; }
+jq -e '.request.messages[0].content | tostring | test("malware analyst"; "i")' <<< "$child" > /dev/null ||
+  { echo "FAIL: the child did not get the malware-analyst prompt"; exit 1; }
+# pi-subagents adds contact_supervisor to every child; nothing that edits.
+tools="$(jq -r '[.request.tools[]?.function.name | select(. != "contact_supervisor")] | sort | join(" ")' <<< "$child")"
+[ "$tools" = "bash find grep ls read" ] || { echo "FAIL: child tools are '$tools'"; exit 1; }
+echo "security check passed"

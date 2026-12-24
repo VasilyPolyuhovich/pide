@@ -262,6 +262,16 @@ Not fixed in the MVP: model hosts on private networks are blocked by
 To catch this class of gap automatically, the plan pulls forward a CI run that
 exercises every package with a mock LLM and fails on any srt violation (Task 4.0).
 
+### Security pack (2026-12-24, user: security lab work)
+
+- **Decision:** vendor 13 skills and 7 subagents from `wshobson/agents` (MIT, 44k stars) at a pinned commit instead of installing Claude Code plugins.
+  - Skills follow the Agent Skills spec, which Pi implements (Pi `docs/skills.md`), so they are copied byte for byte.
+  - Claude Code agents become pi-subagents agents (pi-subagents `docs/agents.md`): same system prompt; frontmatter keeps name and description, drops `model` (agents use pide's active model), and adds a strict `tools: read, grep, find, ls, bash` allowlist.
+  - Claude Code commands are not vendored: they orchestrate Claude Code's Task tool, which Pi does not have.
+- **Supply chain:** `security/vendored-content.json` records the commit, license, review note and SHA-256 of every source and output file; `scripts/check-vendored.sh` (CI) fails on a changed or unlisted file.
+- **Review:** an automated scan of every file found no hidden or control characters, no HTML comments, no text aimed at the agent, and no download-and-run. The shell commands in them are analyst examples (memory acquisition, curl timing). The prose was not read line by line; the next update should diff against this commit.
+- **Wiring:** `agents/` joins the shared files; `settings.json` gets `subagents.agentScanDirs`; skills load recursively from `~/.pide/share/skills`. The `security` smoke scenario checks that the skills are listed and that `malware-analyst` runs with its prompt and tools.
+
 ## 10. Sources
 
 - Pi docs (github.com/earendil-works/pi, `packages/coding-agent/docs`): `packages.md`, `security.md`, `configuration.md`, `settings.md`, `skills.md`, `models-configuration.md`, `containerization.md`, `extensions.md`, `environment-variables.md` (`PI_OFFLINE`, `PI_CODING_AGENT_DIR`), `cli.md`; examples `permission-gate.ts`, `protected-paths.ts`, `plan-mode/`, `subagent/`, `todo.ts`, `bash-spawn-hook.ts`.
