@@ -66,6 +66,38 @@ def rel(path):
     return os.path.relpath(path, REPO)
 
 
+def safe_read(path, root):
+    """Bytes of a regular file inside root; symlinks and anything else stop."""
+    if os.path.islink(path) or not os.path.isfile(path):
+        sys.exit(f"not a regular file (symlink or special): {path}")
+    real, top = os.path.realpath(path), os.path.realpath(root)
+    if os.path.commonpath([real, top]) != top:
+        sys.exit(f"outside the source tree: {path}")
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def collect(src, plugins):
+    """Read every input first, so a bad source changes nothing in the repo."""
+    skills, agents = {}, {}
+    for s in SKILLS:
+        sdir = os.path.join(plugins, s)
+        if os.path.islink(sdir) or not os.path.isdir(sdir):
+            sys.exit(f"not a directory: {s}")
+        items = []
+        for d, dirs, fs in os.walk(sdir):
+            for x in dirs:
+                if os.path.islink(os.path.join(d, x)):
+                    sys.exit(f"symlinked directory: {os.path.join(d, x)}")
+            for f in sorted(fs):
+                p = os.path.join(d, f)
+                items.append((os.path.relpath(p, sdir), "plugins/" + os.path.relpath(p, plugins), safe_read(p, src)))
+        skills[s] = items
+    for s in AGENTS:
+        agents[s] = safe_read(os.path.join(plugins, s), src)
+    return skills, agents, safe_read(os.path.join(src, "LICENSE"), src)
+
+
 def convert_agent(text, name, tools):
     m = re.match(r"---\n(.*?)\n---\n", text, re.S)
     if not m:
@@ -89,41 +121,39 @@ def main():
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         sys.exit("commit must be a full 40-character SHA")
     files = []
+    skills, agents, lic = collect(src, plugins)
 
     for d in (SKILLS_OUT, AGENTS_OUT):
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
 
-    for s in SKILLS:
-        sdir = os.path.join(plugins, s)
+    for s, items in skills.items():
         name = os.path.basename(s)
-        head = open(os.path.join(sdir, "SKILL.md"), encoding="utf-8").read()
+        head = dict((r, data) for r, _, data in items).get("SKILL.md", b"").decode("utf-8")
         if not re.search(rf"^name: {re.escape(name)}$", head, re.M):
             sys.exit(f"{s}: frontmatter name does not match the directory")
-        for d, _, fs in os.walk(sdir):
-            for f in sorted(fs):
-                p = os.path.join(d, f)
-                data = open(p, "rb").read()
-                out = os.path.join(SKILLS_OUT, name, os.path.relpath(p, sdir))
-                os.makedirs(os.path.dirname(out), exist_ok=True)
-                open(out, "wb").write(data)
-                files.append({"path": rel(out), "source": "plugins/" + os.path.relpath(p, plugins),
-                              "sourceSha256": sha256(data), "sha256": sha256(data),
-                              "transform": "verbatim"})
+        for r, source, data in items:
+            out = os.path.join(SKILLS_OUT, name, r)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as fh:
+                fh.write(data)
+            files.append({"path": rel(out), "source": source, "sourceSha256": sha256(data),
+                          "sha256": sha256(data), "transform": "verbatim"})
 
     for s, (name, tools) in AGENTS.items():
-        data = open(os.path.join(plugins, s), "rb").read()
+        data = agents[s]
         conv = convert_agent(data.decode("utf-8"), name, tools).encode("utf-8")
         out = os.path.join(AGENTS_OUT, name + ".md")
-        open(out, "wb").write(conv)
+        with open(out, "wb") as fh:
+            fh.write(conv)
         files.append({"path": rel(out), "source": "plugins/" + s, "sourceSha256": sha256(data),
                       "sha256": sha256(conv),
                       "transform": "frontmatter for pi-subagents: name, description, tools; model dropped; body verbatim"})
 
-    lic = open(os.path.join(src, "LICENSE"), "rb").read()
     for d in (SKILLS_OUT, AGENTS_OUT):
         out = os.path.join(d, "LICENSE-wshobson-agents")
-        open(out, "wb").write(lic)
+        with open(out, "wb") as fh:
+            fh.write(lic)
         files.append({"path": rel(out), "source": "LICENSE", "sourceSha256": sha256(lic),
                       "sha256": sha256(lic), "transform": "verbatim"})
 

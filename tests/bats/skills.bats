@@ -55,3 +55,14 @@
   [ "$status" -ne 0 ]
   [[ "$output" == *"memory-forensics/SKILL.md differs"* ]]
 }
+
+@test "a symlink in the vendored directories fails the check" {
+  ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  W="$BATS_TEST_TMPDIR/w"
+  mkdir -p "$W"
+  cp -R "$ROOT/skills" "$ROOT/agents" "$ROOT/security" "$W/"
+  ln -s /etc/hosts "$W/skills/security/memory-forensics/hosts"
+  ROOT="$W" run "$ROOT/scripts/check-vendored.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"symlink not allowed: skills/security/memory-forensics/hosts"* ]]
+}
