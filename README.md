@@ -182,6 +182,24 @@ run time.
 - **Skills:** `python-dev`, `typescript-dev`, `markdown-docs`, `code-review`,
   `safe-fs`, `planning`. Pi loads one when a task matches; force one with
   `/skill:<name>`. Add your own in `~/.pide/agent/skills/<name>/SKILL.md`.
+- **Security pack** (vendored from
+  [wshobson/agents](https://github.com/wshobson/agents), MIT, pinned to a
+  reviewed commit in `security/vendored-content.json`):
+  - skills: `binary-analysis-patterns`, `memory-forensics`,
+    `anti-reversing-techniques`, `protocol-reverse-engineering`,
+    `stride-analysis-patterns`, `attack-tree-construction`,
+    `threat-mitigation-mapping`, `security-requirement-extraction`,
+    `sast-configuration`, `connectivity-triage`, `incident-runbook-templates`,
+    `postmortem-writing`, `mtls-configuration`;
+  - subagents (pi-subagents): `malware-analyst`, `reverse-engineer`,
+    `firmware-analyst`, `security-auditor`, `threat-modeling-expert`,
+    `incident-responder`, `network-engineer`. They use your active model and
+    may only read, search and run commands (no edit or write tools), inside
+    the same sandbox. Ask for one by name: "use malware-analyst to triage
+    sample.bin".
+  - CI fails if a vendored file differs from the reviewed one
+    (`scripts/check-vendored.sh`); updating goes through
+    `scripts/vendor_security_pack.py` and a new review.
 - **Memory:** project memory in `<project>/.agents/memory/` (next to the code,
   reviewable in git); global memory in `~/.pide/state/memory`.
 - **Extensions:** `pide new-extension my-guard` scaffolds a working Pi

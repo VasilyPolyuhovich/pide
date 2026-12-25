@@ -370,7 +370,7 @@ fi
 
 # ---------------------------------------------------------------------------
 say "Copying pide files to $SHARE"
-SHARE_DIRS="bin lib config toolchain extensions skills templates"
+SHARE_DIRS="bin lib config toolchain extensions skills agents templates"
 share_same=1
 for d in $SHARE_DIRS; do
   if ! share_diff="$(diff -rq "$REPO/$d" "$SHARE/$d" 2>&1)"; then
@@ -467,9 +467,10 @@ if [ "$NEW_KEY_DONE" = 1 ] && [ "$DRY" -eq 0 ]; then
 else
   jq . <<< "$CONFIG_JSON" | write_file "$CONFIG_FILE" 0644
 fi
-jq -n --argjson packages "$packages_json" --arg provider "$ACTIVE" --arg model "$ACTIVE_MODEL" --arg skills "$SHARE/skills" '{
+jq -n --argjson packages "$packages_json" --arg provider "$ACTIVE" --arg model "$ACTIVE_MODEL" --arg skills "$SHARE/skills" --arg agents "$SHARE/agents" '{
   packages: $packages,
   skills: [$skills],
+  subagents: {agentScanDirs: [$agents]},
   defaultProvider: $provider,
   defaultModel: $model,
   defaultProjectTrust: "never"
